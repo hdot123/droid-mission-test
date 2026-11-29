@@ -1,0 +1,19 @@
+{
+  "id": "algo-r60",
+  "title": "Implement exprcalc + spiral + palperm in src/algo_r60.py with tests",
+  "state": "done",
+  "files": [
+    "src/algo_r60.py",
+    "tests/test_algo_r60.py"
+  ],
+  "checks": [
+    {
+      "command": "python3 -m pytest tests/test_algo_r60.py -q",
+      "result": "PASSED (22 passed in 0.03s)"
+    },
+    {
+      "command": "python3 -m pytest tests/ -q",
+      "result": "1 failed, 1693 passed, 58 skipped — the single failure is pre-existing and unrelated to this card: tests/test_wall_v3_must_die.py::TestFamilyRegistry::test_samples_write_only_inside_tmp asserts the untracked file session-config.json does not exist in the repo root; that file was present before this card started (session-start ls/git status) and is not touched by it. No failure in tests/test_algo_r60.py."
+    }
+  ]
+}
