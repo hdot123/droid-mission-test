@@ -123,13 +123,13 @@ token_scope = "GH_TOKEN=github.token（issues: write / PR: read / contents: read
 
 [seat.lead.budgets]
 droid_wall_sec = 600
-job_wall_min = 15
-# 软超时公式基座＝budgets 键的 job timeout（job_wall_min 推成秒），非 droid 墙：
+job_timeout_min = 15
+# 软超时公式基座＝budgets 键的 job timeout（job_timeout_min 推成秒），非 droid 墙：
 # 引擎口径 run_lead.sh:6「workflow 按 timeout−400s 公式推导注入」的 timeout 即 job
 # timeout（droid-review-lead.yml:35-37：margin 400s 保证哨兵先于 GitHub 硬杀）。
 # 本键对平引擎口径：软超时 = job_timeout − 400 = 900 − 400 = 500s（lead job 15min）；
 # droid 墙 600s 是包装器会话预算（T0 计时面），不进公式。
-soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_wall_min*60；引擎 run_lead.sh:6/droid-review-lead.yml:35-37 口径）"
+soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_timeout_min*60；引擎 run_lead.sh:6/droid-review-lead.yml:35-37 口径）"
 soft_timeout_sec = 500
 
 [seat.lead.verification]
@@ -178,13 +178,14 @@ token_scope = "会话步零 GitHub 令牌（现状即最小，锚件 2 §2）；
 
 [seat.worker.budgets]
 droid_wall_sec = 900
-job_wall_min = 25
-# 软超时公式基座＝budgets 键的 job timeout（job_wall_min=25 → 1500s）：
+job_timeout_min = 25
+# 软超时公式基座＝budgets 键的 job timeout（job_timeout_min=25 → 1500s）：
 # 软超时 = job_timeout_sec − 400 = 1100s（引擎 run_lead.sh:6「timeout−400s」的
 # timeout 即 job timeout，droid-review-lead.yml:35-37 margin 语义：哨兵先于
 # GitHub 硬杀）。droid 墙 900s 是包装器会话预算（T0 计时面），不进公式。
-soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_wall_min*60；引擎口径）"
+soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_timeout_min*60；引擎口径）"
 soft_timeout_sec = 1100
+first_persist_sec = 60
 verify_step_timeout_sec = 300
 note = "预算唯一来源=本段（§4 接线设计）；现状墙上账面值 foreman_run_lib.py:53-54 区段与裸跑硬编码 900s 数值偶合而不接线，v3.0 由本键取代两处"
 
@@ -231,7 +232,7 @@ token_scope = "GH_TOKEN=github.token（报告/merge 面，team.yml:1321）；无
 [seat.prep.budgets]
 pytest_timeout_sec = 600
 checks_timeout_sec = 300
-job_wall_min = 20
+job_timeout_min = 20
 
 [seat.prep.verification]
 contract_tests = ["tests/test_worker_salvage_*.py", "tests/test_foreman_caps_contract.py（目标态新增）"]
@@ -277,20 +278,31 @@ token_scope = "**零 GitHub 令牌**：job 级与步级 GITHUB_TOKEN:\"\"/GH_TOK
 [seat.validator.budgets]
 droid_wall_sec = 480
 adopt_reserve_sec = 120
-job_wall_min = 15
-# 软超时公式基座＝budgets 键的 job timeout（job_wall_min=15 → 900s）：
+job_timeout_min = 15
+# 软超时公式基座＝budgets 键的 job timeout（job_timeout_min=15 → 900s）：
 # 软超时 = job_timeout_sec − 400 = 500s。基座对平现状 workflow job envelope
 # （team.yml:1387 timeout-minutes: 15，与 lead/replan 同 15m 档）；口径同 lead/worker
 # 注释（引擎 run_lead.sh:6「timeout−400s」的 timeout 即 job timeout，
 # droid-review-lead.yml:35-37 margin 语义：哨兵先于 GitHub 硬杀）。
-# 预算四键实名＋480/500 对偶（无「会话总预算键」面）：480（droid_wall_sec，
-# 包装器第一道墙——会话 T0 计时面，只杀 droid 会话进程组）vs 500（soft_timeout_sec，
-# 体外监督者的外层哨兵线——job 预算口径，含 adopt 储备 adopt_reserve_sec=120 与
-# 收尾余量；job 墙 job_wall_min=15 是公式基座）。两条墙各守一层，禁止混同（对位
-# budget_resolve.py:57-59 注释纪律：ForemanRun 会话切片与 GitHub job envelope
-# 两个口径不得互相冒充）。
-soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_wall_min*60；引擎口径）"
+# 预算四键实名（键名迁移后口径）：droid_wall_sec=480（包装器第一道墙——会话 T0
+# 计时面，只杀 droid 会话进程组）／adopt_reserve_sec=120（采认储备，储备步单独
+# 计时）／job_timeout_min=15（job 墙，公式基座，＝平台 envelope）／soft_timeout_sec=500
+# （体外监督者的外层哨兵线，=job 900s−400s，含收尾余量）。480 vs 500 两条墙各守
+# 一层：480 管会话步、500 管外层哨兵、120 管储备步，执行序见下方核清留痕。
+# —— 序约束核清留痕（三席对抗审 DS4-01 处置建议③，施工前清理 C1 落）——
+# 序约束：soft_timeout_sec ≥ droid_wall_sec ＋ adopt_reserve_sec（哨兵线必须覆盖
+# 会话墙＋采认储备，否则哨兵先于储备到期，adopt 被截断）。
+# validator 现状 500 < 480＋120 的表面冲突核清结论：**不成立**——480s droid 墙
+# 只封顶会话步进程组（run_droid_session.py，包装器 T0 计时面），adopt 储备
+# adopt_reserve_sec=120 是会话步之后的独立 adopt 步（run_adopt_step.py，GNU
+# timeout 120s 单独封顶，team.yml:1721），位于体外哨兵线计时终点之后、不占会话步
+# 预算；哨兵线的执法对象是会话步，序约束按执行序以「soft ≥ droid_wall（会话步），
+# 储备步单独计时」形态成立——契约测试按此形态锁定（soft ≥ droid_wall_sec 恒真＋
+# soft＋adopt_reserve ≤ job_timeout×60 总包络），不锁「soft ≥ droid＋adopt」的
+# 加总形态。实测口径：500 ≥ 480 恒真；500＋120=620 ≤ 900（job 15m×60）恒真。
+soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_timeout_min*60；引擎口径）"
 soft_timeout_sec = 500
+first_persist_sec = 60
 
 [seat.validator.verification]
 contract_tests = ["tests/test_salvage_verdict*.py", "tests/test_foreman_caps_contract.py（目标态新增）"]
@@ -332,9 +344,9 @@ token_scope = "会话步零 GitHub 令牌（GITHUB_TOKEN:\"\"/GH_TOKEN:\"\"，te
 
 [seat.replan.budgets]
 droid_wall_sec = 480
-job_wall_min = 15
+job_timeout_min = 15
 # 软超时基座=job timeout（900s−400=500s；口径同 lead/worker 注释）。
-soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_wall_min*60；引擎口径）"
+soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_timeout_min*60；引擎口径）"
 soft_timeout_sec = 500
 
 [seat.replan.verification]
@@ -378,7 +390,7 @@ audit_face = "caps-gate 审计＋PAT 时间线审计（第 50 轮口径，docs/W
 token_scope = "PROJECTS_STATE_PAT（全链唯一使用点，team.yml:4431，板面专用）＋GH_TOKEN=github.token（:4448/:4659，PR/issue 面）——两令牌按写目标分面，禁混用（现状已分离，v3.0 登记并执法）"
 
 [seat.assemble.budgets]
-job_wall_min = 10
+job_timeout_min = 10
 
 [seat.assemble.verification]
 contract_tests = ["tests/test_assemble_*.py", "tests/test_foreman_caps_contract.py（目标态新增）"]
@@ -423,7 +435,7 @@ audit_face = "caps-gate 审计＋缺席即事件告警面"
 token_scope = "继承承载席（validator 面：零 GitHub 令牌；worker 面：会话零令牌）；机器兜底面无 secret（锚件 2 §7）"
 
 [seat.recorder.budgets]
-note = "无独立墙预算（承载席预算内执行）；首步落盘窗口=会话开始后首个分析单元内（缺席即事件判定窗口）"
+note = "无独立墙预算（承载席预算内执行）；首步落盘窗口=`first_persist_sec`（机器值：会话开始后至首个 recorder 落盘事件的秒数上界，键值由承载席——validator/worker——budgets 段登记，缺席即事件判定窗口；契约测试 tests/test_wall_v3_budget_keys.py 锁键名与承载席值）"
 
 [seat.recorder.verification]
 contract_tests = ["tests/test_salvage_verdict*.py", "tests/test_foreman_caps_contract.py（目标态新增）"]
@@ -603,7 +615,7 @@ M-CAP 门清单段：`docs/specs/module-capabilities.toml:574`（`[module.M-CAP]
 
 | 席 | 现状 | 判定 | 说明 |
 |---|---|---|---|
-| lead/validator/replan | 包装器写墙预算（600/480/480，foreman_run_lib.py:37-40 区段起）＋job 墙（15/15/15m，team.yml:59/:1387/:2154） | 同构收编 | 数值迁入门清单 budgets 键（唯一来源），包装器改读门清单（§4.2）；validator 双预算对平口径=会话墙 480（包装器第一道墙）/软超时 500（job 15m−400s 外层哨兵线，§2.4 budgets 注） |
+| lead/validator/replan | 包装器写墙预算（600/480/480，foreman_run_lib.py:37-40 区段起）＋job 墙（job_timeout_min 15/15/15m，team.yml:59/:1387/:2154） | 同构收编 | 数值迁入门清单 budgets 键（唯一来源），包装器改读门清单（§4.2）；validator 双预算对平口径=会话墙 480（包装器第一道墙）/软超时 500（job 15m−400s 外层哨兵线，§2.4 budgets 注） |
 | worker | 账面 900 不接线＋裸跑硬编码 | 缺门补齐 | 补齐=§4：预算从门清单读，workflow 文本零预算字面量 |
 | prep/assemble/recorder | 步级超时散布 | 同构收编 | 步级超时登记进 budgets 键 |
 
@@ -660,7 +672,7 @@ M-CAP 门清单段：`docs/specs/module-capabilities.toml:574`（`[module.M-CAP]
 ```
 worker job（team.yml worker 步改造）
   └─ run_droid_session.py --role worker --caps foreman-caps.v1.toml
-       ├─ caps load：读 [seat.worker.budgets]（droid_wall_sec=900 / job_wall_min=25）
+       ├─ caps load：读 [seat.worker.budgets]（droid_wall_sec=900 / job_timeout_min=25）
        ├─ fail-loud 校验：schema 校验（键集/词表一次定死）→ 畸形即 exit 2（永不静默绿）
        ├─ 预算推导：软超时 = job_timeout_sec − 400（基座=job timeout，引擎 run_lead.sh:6
        │    「timeout−400s」的 timeout 即 job timeout——droid-review-lead.yml:35-37 margin

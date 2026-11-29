@@ -449,7 +449,7 @@ track_ref = "docs/wall-v3/out-of-graph-artifacts.md §2.2"
 | `.github/workflows/env-check.yml:85` | `S_GO_GITHUB_RUN_TOKEN` | ★ |
 | `.github/workflows/env-check.yml:86` | `S_PROJECTS_STATE_PAT` | 锚件 2 §8 |
 | `.github/workflows/env-check.yml:155` | `Secrets presence` | ★ |
-| `.github/workflows/env-check.yml:194` | `S_PROJECTS_STATE_PAT`（板面探测消费） | ★ |
+| `.github/workflows/env-check.yml:195` | `S_PROJECTS_STATE_PAT`（板面探测消费） | ★ |
 | `.github/workflows/env-check.yml:238` | `S_FACTORY_API_KEY`（wall 步再展开） | ★ |
 | `.github/workflows/env-check.yml:240` | `S_PROJECTS_STATE_PAT`（wall 步再展开） | ★ |
 | `.github/workflows/probe4.yml:10` | `CI_KEY: ${{ secrets.WORKER_CI_KEY }}`（env 名 CI_KEY 的真实源=WORKER_CI_KEY 展开） | ★ |

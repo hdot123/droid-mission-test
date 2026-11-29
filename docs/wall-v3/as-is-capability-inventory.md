@@ -88,7 +88,7 @@
 | **写目标** | 候选分支 push；issues 评论（母单＋计划单）；墙 patch；补卷器机器写死亡工序缺失的 evidence 件 | `team.yml:1321`（报告步 GH_TOKEN=github.token） |
 | **凭证** | GH_TOKEN=github.token（报告步）；**无 droid、无 BYOM** | `team.yml:1321` |
 
-**补卷器守卫四条件（机器判定 fail-closed）**：merged true ＋ F-1 clean ＋ prep 复跑 checks 全绿且 marker 按内容判红 ＋ 会话异常终止（wall_killed／非零 droid 退出码／真 stream_tail_marker）。锚：`scripts/team/worker_salvage.py:13`（「The guard is machine-judged and fail-closed; ALL of:」）、`:14-15 区间`（四条件逐条 docstring）。注意规格明文：补卷覆盖面 ≠ 中性归因覆盖面——归责只按 wall_killed 分支（§10-①关联）。
+**补卷器守卫四条件（机器判定 fail-closed）**：merged true ＋ F-1 clean ＋ prep 复跑 checks 全绿且 marker 按内容判红 ＋ 会话异常终止（wall_killed／非零 droid 退出码／真 stream_tail_marker）。锚：`scripts/team/worker_salvage.py:13`（「The guard is machine-judged and fail-closed; ALL of:」）、`:14-:30`（四条件逐条 docstring，四条件正文区间）。注意规格明文：补卷覆盖面 ≠ 中性归因覆盖面——归责只按 wall_killed 分支（§10-①关联）。
 
 **prep2 差异点**：`team.yml:3107`（job 头）、`:3114`（timeout 20m）；补卷接线 `:3453-3462`。
 
@@ -115,7 +115,7 @@
 | **入口** | 两个承载点：①validate 席 prompt 纪律（会话内逐件落盘 verdict-partial.json）；②prep 补卷器机器兜底（死亡工序的 evidence 件由机器补写，标记 salvaged_from_machine） | `team.yml:1515`（validator prompt 单源）、`:1223-1226`（补卷器接线） |
 | **出口** | verdict-partial.json→verdict-droid.json/md→verdict.json/md（墙 validation 切片经 adopt 采认） | `team.yml:1721`（run_adopt_step） |
 | **工具面** | 承载点①：validator 会话工具面（无 GitHub 写权）；承载点②：纯脚本 | `team.yml:1502-1503`（validator 置空 env） |
-| **写目标** | verdict 系列文件与墙切片；补卷器只补缺失件、不碰 worker 已写件（evidence immutability） | `scripts/team/worker_salvage.py:1-45`（docstring 产品纪律） |
+| **写目标** | verdict 系列文件与墙切片；补卷器只补缺失件、不碰 worker 已写件（evidence immutability） | `scripts/team/worker_salvage.py:1-:64`（docstring 产品纪律） |
 | **凭证** | 承载点②无 droid 无 BYOM；承载点①同 validator（无 GitHub 令牌） | `team.yml:1463`/`:1501` |
 
 **recorder 纪律现状定性**：prompt 文字无运行时效力（P-2 口径）；per-run 无 recorder 调用数墙字段、无报警——「必落字段与约定首步静默缺席」无人知晓（§10-④ 四问题④）。设计稿把 recorder 立为独立席位，是对这一现状的结构化收编。
@@ -140,7 +140,7 @@
 2. **59 轮四问题全部在「零逃逸」已宣称判据集（I1-I8）之外**——机制解释见 §10。
 3. **版本口径漂移**：team.yml:7 标 v2.7.0；README 交付段标 v2.9/v2.10（README 段落随版本演化漂移，本件不锚行号，以 team.yml:7 为锚定对照）。
 4. **工人预算账面化**：墙 budgets.roles.worker.droid_wall_sec=900（`foreman_run_lib.py:53-54`）不接线；执行预算硬编码在裸跑命令里（team.yml:599/:2784）；budgets lint 明文豁免该形态（`lint_workflow_budgets.py:43-51`）。
-5. **PAT 只在两处**：assemble 写板（team.yml:4431）与 env-check 探板（env-check.yml:86）；与会话凭证（BYOM 三件＋FACTORY_API_KEY）已分离，但会话凭证在 8 个 droid 步重复展开无席位差异（lead :120/:157、worker :531/:568、validate :1463/:1501、replan :2178/:2209、worker2 :2725/:2757、validate2 :3705/:3738、revalidate2 :4115/:4147、revalidate :1883/:1916）。
+5. **PAT 展开位点全树 8 处**（`${{ secrets.PROJECTS_STATE_PAT }}` 展开行口径）：assemble 写板（team.yml:4431）＋env-check 探板两行（env-check.yml:86 gate 步注入／:240 wall 步再展开）＋I8 编排器 5 行（i8-zero-escape-live-orchestrator.yml:102/:184/:258/:310/:347）；另 env-check.yml:195 为板面探测真消费行（脚本读值，非 `${{ secrets.* }}` 展开，不计入 8 处）。与本件早期口径「PAT 只在两处」的差异＝后者漏计 env-check wall 步与编排器位点——**本句不作 PAT 消费点全集用，全集以主稿 §3.4 台账⑤（全树 8 行，含 consumes 锚集）为唯一陈述处**；与会话凭证（BYOM 三件＋FACTORY_API_KEY）已分离，但会话凭证在 8 个 droid 步重复展开无席位差异（lead :120/:157、worker :531/:568、validate :1463/:1501、replan :2178/:2209、worker2 :2725/:2757、validate2 :3705/:3738、revalidate2 :4115/:4147、revalidate :1883/:1916）。
 
 ---
 

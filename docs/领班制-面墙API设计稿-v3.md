@@ -145,7 +145,7 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 
 **prep**（`team.yml:936`，纯脚本零 droid 零 BYOM；补卷接线 `:1223-1226`）——写面=候选分支＋补卷器 packs 缺失件；步级超时 600s/300s 入 budgets 键。**default-deny 声明：零 droid 会话、零 BYOM；可写面=候选分支＋packs 缺失件——清单之外不存在。**
 
-**validator**（`team.yml:1382`；job 级与步级双 token 显式置空 `:1390-1391`/`:1502-1503`；包装 `:1534`，预算 480＋adopt 储备 120 `foreman_run_lib.py:43-44`）——全链唯一零 GitHub 权席；可写面=verdict 系列＋证据对象；可读面=证据包＋墙；预算四键实名（`droid_wall_sec`=480 包装器会话墙／`adopt_reserve_sec`=120 采认储备／`job_wall_min`=15 job 墙（软超时公式基座）／`soft_timeout_sec`=500 体外哨兵线（=job 900s−400s）；480 vs 500 对偶语义与 job 墙对平见底稿 seat-gates §2.4 budgets 注）。**default-deny 声明：零 GitHub 写权；可写面=verdict 系列＋证据对象——清单之外不存在。**
+**validator**（`team.yml:1382`；job 级与步级双 token 显式置空 `:1390-1391`/`:1502-1503`；包装 `:1534`，预算 480＋adopt 储备 120 `foreman_run_lib.py:43-44`）——全链唯一零 GitHub 权席；可写面=verdict 系列＋证据对象；可读面=证据包＋墙；预算四键实名（`droid_wall_sec`=480 包装器会话墙／`adopt_reserve_sec`=120 采认储备／`job_timeout_min`=15 job 墙（软超时公式基座＝平台 envelope，与单源契约切片 `job_wall_min=12` 同名异义已消除——基座另立键名，切片语义归 `default_budgets()` 单源）／`soft_timeout_sec`=500 体外哨兵线（=job 900s−400s）；480 vs 500 对偶语义与 job 墙对平见底稿 seat-gates §2.4 budgets 注；序约束 soft_timeout_sec ≥ droid_wall_sec＋adopt_reserve_sec 以 adopt 储备位于哨兵线之后的执行序成立——核清结论见 seat-gates §2.4 budgets 注）。**default-deny 声明：零 GitHub 写权；可写面=verdict 系列＋证据对象——清单之外不存在。**
 
 **replan**（`team.yml:2141`；包装 `:2405-2406`；落单步 `:2420-2423`）——**两会话面拆门**：现状「无 token 会话步（`:2210-2211`）与全权 issue 写落单步（`:2423` GH_TOKEN）同 job 混合」是多出的门，默认删后拆为「无 token 会话门＋落单写门」两个子门分别授权独立审计；死因叙事只能挂证据对象或取「未明」（§2.6）。**default-deny 声明：可写面=team-plan-v2.json＋拆门后独立授权的落单写；无证据不出因果结论——清单之外不存在，「未明」是唯一合法缺省。**
 
@@ -274,7 +274,7 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 
 **终止序列**（照抄，执法通道与被管进程解耦）：预算到期（T0）→写哨兵（`session-terminated.reason`，T1）→SIGTERM 进程组→宽限（目标态 10s，对位引擎 `run_lead.sh:55` LEAD_KILL_GRACE_SEC 默认）→SIGKILL 进程组（T2 进程组真死）。**哨兵在案＝该席产物不采信**（delta/verdict/plan-v2 一律强制失败优先）。进程组整组收=45B 孤儿拖管道形态的根除：组信号不挑进程，孤儿子进程随组终结。
 
-**有界退出预算面**（照引擎 `run_lead.sh:5-6` 头注纪律）：轮数封顶＋软超时（job_timeout_sec−400 公式注入——基座＝**budgets 键的 job timeout**（`job_wall_min`×60），与引擎口径对应：`run_lead.sh:6`「workflow 按 timeout−400s 公式推导注入」的 timeout 即 job timeout，`droid-review-lead.yml:35-37` 明文「margin 400s 保证哨兵先于 GitHub 硬杀」；droid 墙预算（droid_wall_sec）是包装器 T0 计时面，不进公式）＋心跳采样（纯观测不杀进程）；重试共享绝对墙钟预算（对位引擎 `run_lead.sh:318` LEAD_TOTAL_DEADLINE_EPOCH 绝对上限口径），最坏墙钟恒 ≤ soft＋宽限，不击穿 job timeout。**第 3 层回合熔断不可施工**（大哥已裁登记：droid CLI 无回合预算接口／外层早杀对工件保护更差／无续作能力——`docs/回合熔断上游特性需求登记-droidCLI.md:13-17`；上游三能力立项前置 `:19`）——v3.0 体外执法粒度上限=会话级进程组终止＋落盘产物机器回收，本稿任何章节不得把回合级执法表述为可施工承诺。
+**有界退出预算面**（照引擎 `run_lead.sh:5-6` 头注纪律）：轮数封顶＋软超时（job_timeout_sec−400 公式注入——基座＝**budgets 键的 job timeout**（`job_timeout_min`×60），与引擎口径对应：`run_lead.sh:6`「workflow 按 timeout−400s 公式推导注入」的 timeout 即 job timeout，`droid-review-lead.yml:35-37` 明文「margin 400s 保证哨兵先于 GitHub 硬杀」；droid 墙预算（droid_wall_sec）是包装器 T0 计时面，不进公式）＋心跳采样（纯观测不杀进程）；重试共享绝对墙钟预算（对位引擎 `run_lead.sh:318` LEAD_TOTAL_DEADLINE_EPOCH 绝对上限口径），最坏墙钟恒 ≤ soft＋宽限，不击穿 job timeout。**第 3 层回合熔断不可施工**（大哥已裁登记：droid CLI 无回合预算接口／外层早杀对工件保护更差／无续作能力——`docs/回合熔断上游特性需求登记-droidCLI.md:13-17`；上游三能力立项前置 `:19`）——v3.0 体外执法粒度上限=会话级进程组终止＋落盘产物机器回收，本稿任何章节不得把回合级执法表述为可施工承诺。
 
 **CI 接线**：caps-gate 守卫接 foreman-wall-ci 恒跑（push 与 PR 两腿同面，零 if 零 continue-on-error）；放行门单源=ruleset required_status_checks（照引擎要点 6，两门口径 §0b），不在代码养第二套门表。
 
@@ -300,7 +300,7 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 
 **口径**：某席位的必交件/必落字段/约定首步在判定窗口内未出现，即视为一次事件（not "nothing happened"）；判据形态统一为「观察点在窗口截止时点读取授权计数器/落点存在性，计数=0 或落点缺席→告警事件（墙记缺席面＋硬评论）」——零 prompt 依赖（P-2 终裁口径 `docs/V-3-closeout-收档报告.md:56`：措辞类约束无运行时效力）。
 
-**不变量清单 INV-1..7**（窗口值单一来源=席位门清单 budgets 键）：INV-1 recorder 调用数>0（validator/worker 会话，首步窗口＋全程窗口）；INV-2 verdict-partial 首步落盘；INV-3 sealed 封章窗口内达成（超窗=不采认＋round 重验＋告警）；INV-4 worker-delta 每 pid 恰一条；INV-5 plan-v2 落单（should_replan=true 时）；INV-6 final_status_card patch；INV-7 evidence manifest 齐。缺席告警不改链采认语义（该 fail 仍 fail）——告警是可见性执法，处置由守卫既有 fail-closed 承载；告警必含定位字段（席位/窗口/缺席面/观测值）。59 轮四问题④的教训正是「缺席既无处置也无可见」——先补可见性（INV-1/2），per-run 报警由此门承载；V-3 门（受控会话达标证明）保留为发版前置人工门（G-2 制度，`docs/V-3-closeout-收档报告.md:15`）。
+**不变量清单 INV-1..7**（窗口值单一来源=席位门清单 budgets 键）：INV-1 recorder 调用数>0（validator/worker 会话，首步窗口＋全程窗口）；INV-2 verdict-partial 首步落盘（首步窗口=`first_persist_sec`，机器值——会话开始后至首个 recorder 落盘事件的秒数上界，键入席位门清单 budgets，详见 seat-gates §2.4/§2.7 与 acceptance-line-map §2.8）；INV-3 sealed 封章窗口内达成（超窗=不采认＋round 重验＋告警）；INV-4 worker-delta 每 pid 恰一条；INV-5 plan-v2 落单（should_replan=true 时）；INV-6 final_status_card patch；INV-7 evidence manifest 齐。缺席告警不改链采认语义（该 fail 仍 fail）——告警是可见性执法，处置由守卫既有 fail-closed 承载；告警必含定位字段（席位/窗口/缺席面/观测值）。59 轮四问题④的教训正是「缺席既无处置也无可见」——先补可见性（INV-1/2），per-run 报警由此门承载；V-3 门（受控会话达标证明）保留为发版前置人工门（G-2 制度，`docs/V-3-closeout-收档报告.md:15`）。
 
 ### 5.3 结构盲区（显式列出，照引擎普查表 `exception-point-inventory.md:94` 盲区范式）
 

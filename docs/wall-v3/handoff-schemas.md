@@ -81,7 +81,7 @@
 
 | cause | 机器判据（谁构造） | 对位现状 |
 |---|---|---|
-| `self_completed` | delta 分类器：exit∈{0,1}＋stream 含 completion 事件（write_worker_delta.py:42 SELF_EXIT_CODES＋:86 区段 completion 扫描） | session_outcome=ok |
+| `self_completed` | delta 分类器：exit∈{0,1}＋stream 含 completion 事件（write_worker_delta.py:42 SELF_EXIT_CODES＋:98 区段 completion 扫描） | session_outcome=ok |
 | `wall_kill` | delta 分类器：exit 124/137 或中断尾标（`:63-75` 分支；124/137=机器可证的 GNU timeout 杀印） | session_outcome=wall_killed |
 | `job_wall_cancel` | delta 分类器：job cancelled（JOB_STATUS env 分支） | session_outcome=job_wall_cancelled |
 | `self_crash` | delta 分类器：非零退出且无 completion（非 124/137 族，含 catch-all 码与未记录码） | 归责根治的死族分支（attribution_reason.py 非 124/137 分支措辞） |
@@ -194,7 +194,7 @@
 
 **双向约束语义**（与 §2/§4 同一形制）：judged[]/overall 的条件约束是双向的——`unknown`（cause 或 verdict 任一）⇒ `evidence_refs` 必空；非 `unknown` ⇒ 必非空。V-1/V-5 的「unknown 且 refs 非空」与 V-2 的「checks_red 且 refs 空」都由该 if/then 对拒绝，无需无条件 minItems。
 
-**约束继承现状执法面**：D-2 封章粘性（salvage_verdict.py:121 sealed 粘性沿用）；红章判死（:97）；冲突升级必录（:98）；pytest 计数单源 check-summary.json（:100）——四条纪律全部进入 v2 契约测试（§7）。
+**约束继承现状纪律面（v2 契约四条按载体分面，锚位实读 2026-11-29）**：红章判死——prompt 单源纪律（`validator_prompt_template.py:97` HARD RULE）＋**代码执法面在树**（`adopt_verdict.py:98` `_gate_red_reason`／`:138` `machine_gate_reds`，机器闸对红 marker 判死）；冲突升级必录——prompt 文字纪律（`validator_prompt_template.py:98`），无代码执法面（对位 as-is:61「prompt 文字无运行时效力」口径）；D-2 封章粘性（`salvage_verdict.py:121` sealed，代码执法）；pytest 计数单源 check-summary.json——prompt 文字纪律（`validator_prompt_template.py:100`），无代码执法面。四条纪律全部进入 v2 契约测试（§7）。
 
 ### 3.1 违约负例
 
@@ -425,6 +425,7 @@ replan 步 heredoc 由「分支缺席」**推断**「F-1 检查拒绝」死因�
 | `scripts/team/attribution_reason.py`（模块锚） | blocked_reason / neutral_attribution |
 | `scripts/team/validator_prompt_template.py:97` | 红章判死 HARD RULE |
 | `scripts/team/validator_prompt_template.py:98` | 冲突升级必录 |
+| `scripts/team/validator_prompt_template.py:100` | pytest 计数单源 check-summary.json |
 | `scripts/team/worker_prompt_template.py:66` | handoffs/status 产物指令 |
 | `scripts/team/worker_prompt_template.py:67` | status.json 键面 |
 | `schemas/foreman-run.v1.schema.json:146` | session_outcome_by_pid |

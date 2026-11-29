@@ -375,7 +375,7 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 
 | # | 不变量 | 观察点 | 窗口 | 缺席后果 |
 |---|---|---|---|---|
-| INV-1 | recorder 调用数>0（validator/worker 会话） | 包装器采样器（tool_call 计数） | 首步窗口=会话开始后首个分析单元；全程窗口=budgets.droid_wall_sec | 告警事件＋recorder_call_count=0 上墙＋硬评论 |
+| INV-1 | recorder 调用数>0（validator/worker 会话） | 包装器采样器（tool_call 计数） | 首步窗口=`first_persist_sec`（机器值：会话开始后至首个 recorder 落盘事件的秒数上界，入承载席 budgets 键）；全程窗口=budgets.droid_wall_sec | 告警事件＋recorder_call_count=0 上墙＋硬评论 |
 | INV-2 | verdict-partial 首步落盘（逐件纪律的机器面） | 落点存在性（PARTIAL_NAME，`salvage_verdict.py:18`） | 首步窗口 | 告警＋G-3 登记维度缺失标记 |
 | INV-3 | sealed 封章在窗口内达成 | adoptable 判据（`:45-47`） | droid_wall_sec＋adopt_reserve_sec | 不采认＋round 重验＋告警 |
 | INV-4 | worker-delta 每 pid 恰一条 | merge 面并集对账（`team.yml:885`） | workers-wall-merge 窗口 | 缺件路径＋缺席告警 |
