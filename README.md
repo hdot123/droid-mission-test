@@ -52,7 +52,7 @@ python3 scripts/team/lint_workflow_needs.py
 
 以上即 CI（foreman-wall contract workflow）在 push/PR 时运行的全部检查：契约测试子集＋五个 lint 脚本（foreman 接线、墙退出、Projects 解析、预算参数、needs 悬空引用）。
 
-当前基线：1081 passed, 2 skipped。
+当前基线：1137 passed, 2 skipped。
 
 ## 面墙骨架批施工（2026-11-29）
 
@@ -61,6 +61,12 @@ python3 scripts/team/lint_workflow_needs.py
 - **F1 施工前清理**（C1-C5）：`job_timeout_min` 键名另立＋三值一致契约（`tests/test_wall_v3_budget_keys.py`）＋锚句行号修正。
 - **F2 门清单文件化**：`docs/specs/foreman-caps.v1.toml`（七席＋零号门，schema 一次定死）＋`scripts/team/check_seat_caps.py`（caps-gate 守卫，判词族七条定死、退出码三态）＋契约测试（`tests/test_seat_caps_contract.py`）。
 - **F3 工人席收包装器**：worker/worker2 会话步废止裸 `timeout…900s droid exec`，改经 `scripts/team/run_droid_session.py --role worker`（与 lead/validator 接线口径同形）。工人席执法面＝`scripts/team/run_worker_session.py`：预算唯一来源＝门清单 `[seat.worker.budgets]`（不硬编码 900s）；会话级配置（工具白名单/写目标预授权/令牌 scope）从门清单确定性生成落 `session-config.json`；拒启 fail-loud（门清单键缺失→exit 2，会话永不启动）；会话子进程 GitHub 令牌机器置空；越界写扫描（判词 out-of-scope-write）对白名单外写入判红。同批：caps TOML `wrapper_mandate` 入册 worker/worker2、契约测试 mandate 锁扩、budgets lint 的 worker/900s 豁免分支废止（裸跑形态对全席一律红）、`tests/test_worker_wrapper.py` 常驻负例（拒启/越界写必死样本 28 例）。caps-gate 对真树 clean。
+
+caps-gate 对真树 clean。
+
+- **F4 体外执法监督者**：`scripts/team/session_supervisor.py` 与被执法会话异进程，终止序列照引擎 `run_lead.sh` 形制——写哨兵（`session-terminated.reason`，先行于任何信号，写失败 fail-loud）→ SIGTERM 进程组（负 PID 组信号，会话经 setsid 启动）→ 宽限窗 → 仍存活 SIGKILL 进程组；超时基座与包装器同源（读门清单 `soft_timeout_sec`，缺席回退 `droid_wall_sec`，无双轨）；E1 失效面负例（监督者被杀/哨兵不可写＝产物不采信，强制失败）常驻。
+- **F5 必死样本族与延迟实测**：`tests/test_wall_v3_must_die.py` 17 例常驻负例——SL-1 恒挂桩五断言（退出码/哨兵在案/进程组真死/监督记录/产物不采信）、SL-3 伪造叙事桩（verdict schema 必拒无证据因果）、组件面归族核验＋集成闭环（包装器→杀链→哨兵→产物门同 run_dir 咬合）；执法延迟 T0/T1/T2 三时点 N≥5 采样取上界，实测剖面落 `tests/fixtures/wall-v3/latency.json`（合成式上界＝宽限＋SIGKILL 确认窗，非写死常数）。
+- **F6 CI 接线与 PR**：`.github/workflows/foreman-wall-ci.yml` 恒跑面扩——骨架测试面（seat_caps 契约/包装器/监督者/必死样本/接线锁）逐文件点名入 pytest 步＋caps-gate 守卫步恒跑（零 step 级 if、零 continue-on-error，push+PR 两腿同面）＋`ci-ok` 聚合门禁（needs 收口、只认 success）；接线语义由 `tests/test_caps_ci_wiring.py` 锁定（恒跑恰一步/无 skip/无掩蔽/success-only 聚合/接线目标在树）；`wall-registry-change` 通道负例（改 caps TOML/守卫本体/CI 载体的变更集无声明行→判词 `wall-registry-change-undeclared` 红，tmp 探针树零真树污染）。
 
 ## 领班面墙 API 设计稿（v3.0，2026-11-27）
 

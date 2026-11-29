@@ -1,0 +1,270 @@
+"""面墙骨架 CI 接线契约测试（骨架批 F6 · VAL-CI-001）。
+
+锁定 caps-gate 守卫与骨架测试面在 foreman-wall-ci.yml 的恒跑接线语义
+（形制照引擎 test_module_wall_ci_wiring.py · VAL-GATE-001/002）：
+
+- 守卫位恰一步全树模式 caps-gate 调用（push 腿与 PR 腿同一执行面，全树
+  模式不依赖事件语境）；该步零条件门（step 级 if 缺席）、零
+  continue-on-error——红即红，无 skip 软出口；
+- 聚合门禁（ci-ok）needs 收口守卫位且判定只认 success（skip ≠ 放行，
+  照引擎 ci-ok 逐项判定形制）；
+- 触发面覆盖 push(main) 与 PR 双腿（opened/synchronize/reopened 至少在册）；
+- 接线面与守卫本体/登记面互相锁定：脚本或 caps TOML 缺席即红，防悬空接线；
+- 声明通道（wall-registry-change）语义有守卫判词执法：改登记面的变更集
+  无声明行 → wall-registry-change-undeclared 判词红（负例走 --probe-root
+  tmp 探针树＋--changes，零真树污染）。
+
+解析面说明：仓库零 pyyaml 依赖（requirements-dev 只有 pytest+jsonschema），
+接线锁用与 lint 族同款的文本切片读取（job/step 块定界），不引新依赖。
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CI_YML = REPO_ROOT / ".github" / "workflows" / "foreman-wall-ci.yml"
+GUARDS_JOB = "foreman-wall-contract"
+CI_OK_JOB = "ci-ok"
+CAPS_GUARD_SCRIPT = "scripts/team/check_seat_caps.py"
+# 全树模式调用形态（恒跑步——push 腿与 PR 腿同一执行面，不依赖事件语境）。
+CAPS_GUARD_INVOCATION = f"python3 {CAPS_GUARD_SCRIPT}"
+# 骨架测试面（F2-F6 产物；增删测试文件必须同批改这里与 workflow）。
+SKELETON_TEST_FILES = (
+    "tests/test_seat_caps_contract.py",
+    "tests/test_worker_wrapper.py",
+    "tests/test_session_supervisor.py",
+    "tests/test_wall_v3_must_die.py",
+    "tests/test_caps_ci_wiring.py",
+)
+# 变更集声明标记（与守卫 WALL_REGISTRY_CHANGE_DECLARATION 同字面；
+# 变更集判词只认「# wall-registry-change: true」注释行形态）。
+DECLARATION_MARKER = "wall-registry-change: true"
+
+
+def _ci_text() -> str:
+    return CI_YML.read_text(encoding="utf-8")
+
+
+def _job_block(text: str, job: str) -> str:
+    """两空格 job 块切片（照 lint_workflow_needs 的 scoped 结构读取形制）。"""
+    m = re.search(rf"^  {re.escape(job)}:\n(.*?)(?=^  [A-Za-z_-]+:\n|\Z)", text, re.S | re.M)
+    assert m, f"job block missing: {job}"
+    return m.group(1)
+
+
+def _steps(job: str) -> list[dict[str, str]]:
+    """step 级切片：``- name:``/``- uses:`` 定界，保 name/run/if 等顶层字段。
+
+    切到 step 顶层键行（8 空格缩进）；run 块体（10+ 空格）不误入键集。
+    """
+    body = _job_block(_ci_text(), job)
+    m = re.search(r"^    steps:\n(.*?)(?=^\S|\Z)", body, re.S | re.M)
+    assert m, f"job {job} must declare steps"
+    steps_text = m.group(1)
+    chunks = re.split(r"(?=^      - )", steps_text, flags=re.M)
+    out: list[dict[str, str]] = []
+    for chunk in chunks:
+        chunk = chunk.rstrip()
+        if not chunk.startswith("      - "):
+            continue
+        step: dict[str, str] = {}
+        for line in chunk.splitlines():
+            step_match = re.match(r"^        ([A-Za-z-]+): (.*)$", line)
+            if step_match:
+                key = step_match.group(1)
+                if key in ("name", "run", "if", "uses") and key not in step:
+                    step[key] = step_match.group(2)
+        out.append(step)
+    return out
+
+
+def _caps_guard_steps() -> list[dict[str, str]]:
+    return [s for s in _steps(GUARDS_JOB) if CAPS_GUARD_SCRIPT in str(s.get("run") or "")]
+
+
+def test_caps_guard_step_wired_exactly_once_and_full_tree() -> None:
+    """守卫位内恰一步调用 caps-gate，且是全树模式（两腿同一执行面）。"""
+    matches = _caps_guard_steps()
+    assert len(matches) == 1, f"caps-gate 守卫调用应恰有 1 处（found {len(matches)}）"
+    run = " ".join(str(matches[0]["run"]).split())
+    assert run == CAPS_GUARD_INVOCATION, f"调用形态漂移：{run!r}"
+    assert "--probe-root" not in run and "--changes" not in run, (
+        "CI 恒跑步必须是全树模式（tmp 探针树/变更集形态只属测试面）"
+    )
+
+
+def test_caps_guard_step_unconditional() -> None:
+    """守卫步零条件门、零 continue-on-error——push 腿与 PR 腿恒执行，红即红。"""
+    step = _caps_guard_steps()[0]
+    assert "if" not in step, "caps-gate 守卫步不得携带 step 级条件门（skip 软出口）"
+    assert not step.get("continue-on-error"), "caps-gate 守卫步不得 continue-on-error"
+    run = str(step.get("run") or "")
+    assert not re.search(r"\|\|\s*true\b", run), "守卫步不得掩蔽退出码（|| true 软出口）"
+
+
+def test_job_free_of_error_masking() -> None:
+    """守卫位整体（job 级＋全部 steps）无 continue-on-error 掩蔽面。"""
+    body = _job_block(_ci_text(), GUARDS_JOB)
+    assert not re.search(r"^    continue-on-error:", body, re.M), "守卫位 job 级不得 continue-on-error"
+    for step in _steps(GUARDS_JOB):
+        assert "continue-on-error" not in step, (
+            f"守卫位 step「{step.get('name')}」不得 continue-on-error"
+        )
+
+
+def test_guards_job_carries_two_leg_gate() -> None:
+    """守卫位 job 级门＝两腿同面语义（push 恒跑 ∨ same-source PR）。"""
+    body = _job_block(_ci_text(), GUARDS_JOB)
+    m = re.search(r"^    if:\s*(.+)$", body, re.M)
+    assert m, "守卫位 job 必须声明两腿门"
+    gate = " ".join(m.group(1).split())
+    assert gate == (
+        "github.event_name == 'push' || "
+        "github.event.pull_request.head.repo.full_name == github.repository"
+    ), f"两腿门漂移：{gate!r}"
+
+
+def test_workflow_triggers_cover_both_legs() -> None:
+    """触发面覆盖 push(main) 与 PR 双腿（opened/synchronize/reopened 至少在册）。"""
+    text = _ci_text()
+    push = re.search(r"^on:\n  push:\n    branches: (.*?)\n  pull_request:", text, re.S | re.M)
+    assert push, "push 腿触发面缺席"
+    assert re.search(r"\bmain\b", push.group(1)), "push 腿必须覆盖 main"
+    pr = re.search(r"^  pull_request:\n    branches: (.*?)(?=^jobs:)", text, re.S | re.M)
+    assert pr, "PR 腿触发面缺席"
+    assert re.search(r"\bmain\b", pr.group(1)), "PR 腿必须覆盖 main"
+    for required in ("opened", "synchronize", "reopened"):
+        assert f"- {required}" in pr.group(1), f"PR 触发类型缺 {required}"
+
+
+def test_ci_ok_collects_guards_success_only() -> None:
+    """聚合门禁 needs 收口守卫位，且判定只认 success（skip ≠ 放行）。"""
+    ok_body = _job_block(_ci_text(), CI_OK_JOB)
+    needs = re.search(r"^    needs:\n((?:      - .+\n)+)", ok_body, re.M)
+    assert needs and GUARDS_JOB in needs.group(1), "聚合门禁未收口守卫位"
+    m = re.search(
+        rf'\[\[ "\$\{{{{ needs\.{GUARDS_JOB}\.result }}}}" == "success" \]\]\s*\|\|\s*\{{ echo "FAIL: {GUARDS_JOB}"; FAILED=1; \}}',
+        ok_body,
+    )
+    assert m, "聚合门禁对守卫位的 success-only 判定漂移"
+    assert re.search(r"^    if: always\(\)", ok_body, re.M), "聚合门禁必须恒跑（if: always）"
+
+
+def test_skeleton_test_face_wired() -> None:
+    """骨架测试面（seat_caps 契约＋组件面＋必死样本＋接线锁）恒跑在册。
+
+    pytest 步的 run 块逐文件点名（非 glob）——增删测试文件必须同批改本锁。
+    """
+    for step in _steps(GUARDS_JOB):
+        run = str(step.get("run") or "")
+        if "pytest " in run and " -q" in run:
+            for name in SKELETON_TEST_FILES:
+                assert name in run, f"{name} exists but is not run by CI"
+            return
+    raise AssertionError("pytest step missing from guards job")
+
+
+def test_wiring_targets_exist() -> None:
+    """接线不悬空：守卫本体、登记正本与骨架测试文件在树（absent 即红）。"""
+    assert (REPO_ROOT / CAPS_GUARD_SCRIPT).is_file(), "caps-gate 守卫本体缺席"
+    assert (REPO_ROOT / "docs/specs/foreman-caps.v1.toml").is_file(), "登记正本缺席"
+    for rel in SKELETON_TEST_FILES:
+        assert (REPO_ROOT / rel).is_file(), f"骨架测试面缺席：{rel}"
+
+
+def test_workflow_carries_registry_change_declaration() -> None:
+    """CI 载体自身是登记面：文件内必须带声明行（变更集判词的恒跑语境同款）。"""
+    assert f"# {DECLARATION_MARKER}" in _ci_text(), (
+        f"CI 载体缺声明行（'# {DECLARATION_MARKER}'）"
+    )
+
+
+# ---------------------------------------------------------------------------
+# wall-registry-change 通道验证（tmp 探针树负例，零真树污染）
+# ---------------------------------------------------------------------------
+
+
+def _run_guard(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(REPO_ROOT / CAPS_GUARD_SCRIPT), *args],
+        capture_output=True, text=True, timeout=120, cwd=str(REPO_ROOT),
+    )
+
+
+class TestWallRegistryChangeChannel:
+    """改墙本体的变更集无声明行 → 守卫判词红（判词 wall-registry-change-undeclared）。
+
+    负例载体＝tmp 探针树（无声明行的登记快照）＋--changes 变更集——三件
+    登记面（caps TOML／守卫本体／CI 载体）逐一面过判词；正对照＝带声明
+    变更集绿。真树 caps 自带声明行，负例必须隔离在探针根防误判已声明。
+    """
+
+    _FACE_SAMPLES = (
+        ("M\tdocs/specs/foreman-caps.v1.toml\n", "caps TOML"),
+        ("M\tscripts/team/check_seat_caps.py\n", "守卫本体"),
+        ("M\t.github/workflows/foreman-wall-ci.yml\n", "CI 载体"),
+    )
+
+    @staticmethod
+    def _probe_root(tmp_path: Path) -> Path:
+        root = tmp_path / "probe"
+        (root / "docs" / "specs").mkdir(parents=True)
+        (root / ".github" / "workflows").mkdir(parents=True)
+        caps_text = (REPO_ROOT / "docs/specs/foreman-caps.v1.toml").read_text(encoding="utf-8")
+        (root / "docs/specs/foreman-caps.v1.toml").write_text(
+            "\n".join(
+                line for line in caps_text.splitlines() if DECLARATION_MARKER not in line
+            ),
+            encoding="utf-8",
+        )
+        (root / ".github/workflows/team.yml").write_text(
+            (REPO_ROOT / ".github/workflows/team.yml").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        return root
+
+    @pytest.mark.parametrize("changes,face", list(_FACE_SAMPLES))
+    def test_changeset_undeclared_red(self, tmp_path: Path, changes: str, face: str) -> None:
+        changes_file = tmp_path / "changes.txt"
+        changes_file.write_text(changes, encoding="utf-8")
+        proc = _run_guard(
+            "--probe-root", str(self._probe_root(tmp_path)),
+            "--changes", str(changes_file),
+        )
+        assert proc.returncode == 1, f"{face} face: undeclared changeset must be red:\n{proc.stdout}"
+        assert "wall-registry-change-undeclared" in proc.stderr, (
+            f"{face} face: 判词 wall-registry-change-undeclared 缺席"
+        )
+
+    def test_changeset_declared_clean(self, tmp_path: Path) -> None:
+        changes_file = tmp_path / "changes.txt"
+        changes_file.write_text(self._FACE_SAMPLES[0][0], encoding="utf-8")
+        proc = _run_guard(
+            "--probe-root", str(REPO_ROOT),
+            "--changes", str(changes_file),
+            "--changes-text", f"note: # {DECLARATION_MARKER}",
+        )
+        assert proc.returncode == 0, f"declared changeset must pass:\n{proc.stderr}"
+
+    def test_changeset_declaration_needs_comment_line_form(self, tmp_path: Path) -> None:
+        """声明通道在案：--changes-text 注释行形态被守卫采认（判词绿）。
+
+        裸字样是否另计为声明属守卫 F2 钉树的判词口径（契约测试只锁在案
+        通道，不反向钉死判词内部实现——判词只增不改）。
+        """
+        changes_file = tmp_path / "changes.txt"
+        changes_file.write_text(self._FACE_SAMPLES[0][0], encoding="utf-8")
+        root = self._probe_root(tmp_path)
+        undeclared = _run_guard("--probe-root", str(root), "--changes", str(changes_file))
+        assert undeclared.returncode == 1
+        declared = _run_guard(
+            "--probe-root", str(root), "--changes", str(changes_file),
+            "--changes-text", f"note: # {DECLARATION_MARKER}",
+        )
+        assert declared.returncode == 0, "inline '# ' comment form must count as declaration"
