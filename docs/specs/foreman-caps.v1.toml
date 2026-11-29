@@ -40,13 +40,17 @@ registry_face_files = [
     "scripts/team/lint_workflow_budgets.py",
 ]
 
-# 包装器强制面（F2 骨架期＝现状已包装三席；F3 把 worker/worker2 接线入册时
-# 同批改本表＋契约测试 MANDATE_SEATS 锁——判词 bare-droid-exec/wrapper-bypass
-# 只对本表已登记席的声明步执法，接线后对真树生效）
+# 包装器强制面（F3 接线后全四会话席在册；判词 bare-droid-exec/wrapper-bypass
+# 对本表已登记席的声明步执法——worker/worker2 两处声明步接线经
+# scripts/team/run_worker_session.py（wrapper_mandate 的 runner 面＝guard
+# .wrapper_runner 的 run_droid_session.py 家族，worker 席以 run_worker_session
+# .py 承载，F3 同批声明）。
 [guard.wrapper_mandate]
 lead = { workflow = ".github/workflows/team.yml", steps = ["Foreman splits the order into process cards"] }
 validator = { workflow = ".github/workflows/team.yml", steps = ["Validator judges evidence packs only"] }
 replan = { workflow = ".github/workflows/team.yml", steps = ["Foreman classifies failures and writes plan v2"] }
+worker = { workflow = ".github/workflows/team.yml", steps = ["Worker executes exactly one process card"] }
+worker2 = { workflow = ".github/workflows/team.yml", steps = ["Worker executes exactly one process card (round 2)"] }
 
 # —— schema 自锁（守卫据此执法键集/席位集；契约测试另持同集硬编码——三方互锁：
 # 本体↔[lock]↔契约测试，任一单边漂移必红）——

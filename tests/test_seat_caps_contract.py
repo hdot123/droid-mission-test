@@ -132,8 +132,9 @@ BUDGET_VALUES: dict[tuple[str, str], int] = {
     ("assemble", "job_timeout_min"): 10,
     ("gate:env-check", "job_timeout_min"): 5,
 }
-# 骨架期包装器强制面（F3 把 worker/worker2 接线入册时同批改这里＋TOML）。
-MANDATE_SEATS = {"lead", "validator", "replan"}
+# 包装器强制面（F3 接线入册：全四会话席——worker2 为 worker 席第二轮，
+# 单独一行同表锁定；增删须同批改 TOML 的 [guard.wrapper_mandate]）。
+MANDATE_SEATS = {"lead", "validator", "replan", "worker", "worker2"}
 SCHEMA_VERSION = 1
 
 RULE_CAPS_SCHEMA_DRIFT = "caps-schema-drift"

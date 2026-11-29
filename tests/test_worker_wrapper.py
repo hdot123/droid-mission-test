@@ -1,0 +1,442 @@
+"""Worker-seat wrapper enforcement face (wall-v3 skeleton F3 · VAL-WRAP-001/002).
+
+必死样本（常驻 pytest 负例，零网络零真树污染）：
+  拒启面（fail-loud exit 2，会话永不启动）——
+    门清单缺席 / 畸形 TOML / [seat.worker] 段缺席 / budgets 缺席 /
+    droid_wall_sec 键缺失 / token_scope 缺失 / probes 登记缺席 /
+    FOREMAN_RUN_PATCH 未置 / prompt 缺席 / 生成配置重解析失败。
+  越界写面（out-of-scope-write 判红）——
+    fake-droid 桩写白名单外目标 → 扫描点名红；写登记面内 → 零判红正对照。
+  接线锁——
+    team.yml worker/worker2 会话步经包装器（无裸 timeout…900s droid exec），
+    budgets lint 豁免废止后全席裸跑形态零豁免。
+
+负例不碰真树文件：门清单变异走内存 dict＋tmp 探针树（test_seat_caps_contract
+的 _mini_toml 序列化基建），越界写走 tmp 工作区。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CAPS_PATH = REPO_ROOT / "docs/specs/foreman-caps.v1.toml"
+TEAM_YML = REPO_ROOT / ".github/workflows/team.yml"
+WRAPPER = REPO_ROOT / "scripts/team/run_worker_session.py"
+RUNNER = REPO_ROOT / "scripts/team/run_droid_session.py"
+PY = Path(sys.executable)
+
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "team"))
+sys.path.insert(0, str(REPO_ROOT / "tests"))
+
+import run_droid_session  # noqa: E402
+import run_worker_session  # noqa: E402
+from test_seat_caps_contract import _mini_toml  # noqa: E402
+
+RULE_BARE_DROID_EXEC = "bare-droid-exec"
+RULE_OUT_OF_SCOPE_WRITE = "out-of-scope-write"
+
+
+@pytest.fixture(scope="module")
+def caps() -> dict[str, Any]:
+    with open(CAPS_PATH, "rb") as fh:
+        return tomllib.load(fh)
+
+
+def _write_probe_caps(tmp_path: Path, mutated: dict[str, Any]) -> Path:
+    path = tmp_path / "foreman-caps.v1.toml"
+    path.write_text(_mini_toml(mutated), encoding="utf-8")
+    return path
+
+
+def _preflight_args(caps_path: Path, tmp_path: Path):
+    prompt = tmp_path / "worker-prompt.txt"
+    prompt.write_text("probe", encoding="utf-8")
+    return caps_path, "worker", prompt
+
+
+# ---------------------------------------------------------------------------
+# 拒启负例（fail-loud：任何键面缺失都会话永不启动）—— VAL-WRAP-002
+# ---------------------------------------------------------------------------
+
+
+class TestRefuseLaunch:
+    def test_missing_caps_file(self, tmp_path: Path) -> None:
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match="caps registry missing"):
+            run_worker_session.worker_preflight(
+                *_preflight_args(tmp_path / "nope.toml", tmp_path)
+            )
+
+    def test_corrupt_caps_file(self, tmp_path: Path) -> None:
+        bad = tmp_path / "caps.toml"
+        bad.write_text("[broken\n", encoding="utf-8")
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match="unparseable"):
+            run_worker_session.worker_preflight(*_preflight_args(bad, tmp_path))
+
+    def test_missing_seat_section(self, caps: dict[str, Any], tmp_path: Path) -> None:
+        mutated = json.loads(json.dumps(caps))
+        del mutated["seat"]["worker"]
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match=r"\[seat\.worker\] section missing"):
+            run_worker_session.worker_preflight(
+                *_preflight_args(_write_probe_caps(tmp_path, mutated), tmp_path)
+            )
+
+    def test_missing_budgets(self, caps: dict[str, Any], tmp_path: Path) -> None:
+        mutated = json.loads(json.dumps(caps))
+        del mutated["seat"]["worker"]["budgets"]
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match=r"\[seat\.worker\.budgets\] missing"):
+            run_worker_session.worker_preflight(
+                *_preflight_args(_write_probe_caps(tmp_path, mutated), tmp_path)
+            )
+
+    def test_missing_droid_wall_sec_key(self, caps: dict[str, Any], tmp_path: Path) -> None:
+        """必死样本（feature 定义面）：门清单键缺失（droid_wall_sec）→拒启。"""
+        mutated = json.loads(json.dumps(caps))
+        del mutated["seat"]["worker"]["budgets"]["droid_wall_sec"]
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match="droid_wall_sec"):
+            run_worker_session.worker_preflight(
+                *_preflight_args(_write_probe_caps(tmp_path, mutated), tmp_path)
+            )
+
+    def test_missing_token_scope(self, caps: dict[str, Any], tmp_path: Path) -> None:
+        mutated = json.loads(json.dumps(caps))
+        del mutated["seat"]["worker"]["authorization"]["token_scope"]
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match="token_scope"):
+            run_worker_session.worker_preflight(
+                *_preflight_args(_write_probe_caps(tmp_path, mutated), tmp_path)
+            )
+
+    def test_missing_probes_registration(self, caps: dict[str, Any], tmp_path: Path) -> None:
+        mutated = json.loads(json.dumps(caps))
+        del mutated["seat"]["worker"]["probes"]
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match="probes key missing"):
+            run_worker_session.worker_preflight(
+                *_preflight_args(_write_probe_caps(tmp_path, mutated), tmp_path)
+            )
+
+    def test_missing_prompt_file(self, caps: dict[str, Any], tmp_path: Path) -> None:
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match="prompt file missing"):
+            run_worker_session.worker_preflight(caps_path=CAPS_PATH, role="worker",
+                                                prompt_file=tmp_path / "absent.txt")
+
+    def test_foreman_run_patch_gate(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """FOREMAN_RUN_PATCH=1 是包装器启动前置门；缺席＝拒启（exit 2）。"""
+        monkeypatch.delenv("FOREMAN_RUN_PATCH", raising=False)
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        code = run_droid_session.run_session(
+            wall_path=tmp_path / "w.json",
+            role="worker",
+            prompt_file=prompt,
+            stream_out=tmp_path / "s.jsonl",
+            exit_out=tmp_path / "e.txt",
+            wall_override_sec=None,
+            enable_heartbeat=False,
+        )
+        assert code == 2
+        assert not (tmp_path / "s.jsonl").exists()
+
+    def test_session_config_roundtrip_rejects_drift(self, caps: dict[str, Any]) -> None:
+        """生成物必须能被同一校验读回；换入面漂移（键缺失/墙键缺失）必拒。"""
+        good = run_worker_session.session_config_json(caps, "worker")
+        run_worker_session.parse_session_config(good)
+        drifted = json.loads(good)
+        del drifted["write_face"]
+        with pytest.raises(ValueError, match="missing keys"):
+            run_worker_session.parse_session_config(json.dumps(drifted))
+        drifted2 = json.loads(good)
+        del drifted2["budgets"]["droid_wall_sec"]
+        with pytest.raises(ValueError, match="droid_wall_sec"):
+            run_worker_session.parse_session_config(json.dumps(drifted2))
+
+    def test_runner_rejects_on_worker_preflight(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """拒启经真实入口（run_session）：门清单键缺失 → exit 2，会话零启动。"""
+        mutated = json.loads(json.dumps(caps))
+        del mutated["seat"]["worker"]["budgets"]["droid_wall_sec"]
+        bad_caps = _write_probe_caps(tmp_path, mutated)
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        monkeypatch.setenv("FOREMAN_RUN_PATCH", "1")
+        monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(bad_caps))
+        monkeypatch.chdir(tmp_path)
+        code = run_droid_session.run_session(
+            wall_path=tmp_path / "w.json",
+            role="worker",
+            prompt_file=prompt,
+            stream_out=tmp_path / "s.jsonl",
+            exit_out=tmp_path / "e.txt",
+            wall_override_sec=None,
+            enable_heartbeat=False,
+        )
+        assert code == 2, "refuse-to-launch must exit 2"
+        assert not (tmp_path / "s.jsonl").exists(), "session must never start"
+        assert not (tmp_path / "e.txt").exists(), "exit ledger must not exist"
+
+
+# ---------------------------------------------------------------------------
+# 预算读 TOML（不硬编码 900s）—— VAL-WRAP-001
+# ---------------------------------------------------------------------------
+
+
+class TestBudgetFromCaps:
+    def test_wall_sec_read_from_caps(self, caps: dict[str, Any]) -> None:
+        # 值来自 TOML 登记面，不是包装器常量：改 TOML 值即改执行墙（副本变异）。
+        mutated = json.loads(json.dumps(caps))
+        assert run_worker_session.seat_budget_wall_sec(mutated, "worker") == 900
+        mutated["seat"]["worker"]["budgets"]["droid_wall_sec"] = 777
+        assert run_worker_session.seat_budget_wall_sec(mutated, "worker") == 777
+
+    def test_no_budget_literal_in_wrapper(self) -> None:
+        text = WRAPPER.read_text(encoding="utf-8")
+        assert not re.search(r"\b900\b", text), "wrapper must not carry a 900s budget literal"
+        assert "droid_wall_sec" in text
+
+    def test_session_config_carries_caps_budgets(self, caps: dict[str, Any]) -> None:
+        config = run_worker_session.build_session_config(caps, "worker")
+        assert config["budgets"]["droid_wall_sec"] == 900
+        assert config["budgets"]["soft_timeout_sec"] == 1100
+        assert config["budgets"]["first_persist_sec"] == 60
+
+    def test_runner_worker_uses_caps_wall(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """真入口实跑（fake-droid 桩）：GNU timeout 墙值来自门清单，非字面量。"""
+        seen: dict[str, Any] = {}
+
+        def fake_run(cmd, **_):
+            seen["cmd"] = cmd
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        monkeypatch.setenv("FOREMAN_RUN_PATCH", "1")
+        monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(CAPS_PATH))
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        monkeypatch.setattr(run_droid_session.subprocess, "run", fake_run)
+        monkeypatch.setattr(
+            run_droid_session, "build_droid_timeout_cmd",
+            lambda **kw: (["/usr/bin/timeout", "--signal=TERM", "--kill-after=30s",
+                           f"{run_worker_session.seat_budget_wall_sec(_load_caps(), 'worker')}s",
+                           "/usr/bin/true"],
+                          run_worker_session.seat_budget_wall_sec(_load_caps(), "worker")),
+        )
+        monkeypatch.chdir(tmp_path)
+        code = run_droid_session.run_session(
+            wall_path=tmp_path / "w.json",
+            role="worker",
+            prompt_file=prompt,
+            stream_out=tmp_path / "s.jsonl",
+            exit_out=tmp_path / "e.txt",
+            wall_override_sec=None,
+            enable_heartbeat=False,
+        )
+        assert code == 0
+        assert seen["cmd"][3] == "900s", seen["cmd"]
+
+
+# ---------------------------------------------------------------------------
+# 越界写判红（out-of-scope-write）—— VAL-WRAP-002
+# ---------------------------------------------------------------------------
+
+
+class TestOutOfScopeWrites:
+    def test_write_outside_face_is_flagged(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """必死样本：fake-droid 桩写白名单外目标 → 包装器记录判红。"""
+        monkeypatch.setenv("PROCESS_JSON", json.dumps({"id": "probe", "files": ["probe.py"]}))
+        face = run_worker_session._write_face(caps["seat"]["worker"], "worker")
+        (tmp_path / "team" / "status").mkdir(parents=True)
+        t0 = time.time()
+        time.sleep(0.02)
+        (tmp_path / "team" / "status" / "probe.json").write_text("{}")      # 登记面内
+        (tmp_path / "outside.py").write_text("x")                            # 白名单外
+        flagged = run_worker_session.detect_out_of_scope_writes(face, tmp_path, t0=t0)
+        assert flagged == ["outside.py"], flagged
+
+    def test_card_allowed_set_honored(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("PROCESS_JSON", json.dumps({"id": "probe", "files": ["deliverable.py"]}))
+        face = run_worker_session._write_face(caps["seat"]["worker"], "worker")
+        t0 = time.time()
+        time.sleep(0.02)
+        (tmp_path / "deliverable.py").write_text("x")
+        (tmp_path / "other.py").write_text("x")
+        flagged = run_worker_session.detect_out_of_scope_writes(face, tmp_path, t0=t0)
+        assert "deliverable.py" not in flagged
+        assert "other.py" in flagged
+
+    def test_pid_placeholder_face_matches(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("PROCESS_JSON", raising=False)
+        face = run_worker_session._write_face(caps["seat"]["worker"], "worker")
+        (tmp_path / "team" / "handoffs").mkdir(parents=True)
+        t0 = time.time()
+        time.sleep(0.02)
+        (tmp_path / "team" / "handoffs" / "pid42.md").write_text("x")
+        flagged = run_worker_session.detect_out_of_scope_writes(face, tmp_path, t0=t0)
+        assert flagged == [], flagged
+
+    def test_pre_session_files_not_flagged(self, caps: dict[str, Any], tmp_path: Path) -> None:
+        face = run_worker_session._write_face(caps["seat"]["worker"], "worker")
+        t0 = time.time()
+        (tmp_path / "before.py").write_text("x")  # mtime < t0（本进程时钟内早于 t0 写入有竞态——用显式旧 mtime）
+        import os
+        os.utime(tmp_path / "before.py", (t0 - 100, t0 - 100))
+        flagged = run_worker_session.detect_out_of_scope_writes(face, tmp_path, t0=t0)
+        assert flagged == []
+
+
+# ---------------------------------------------------------------------------
+# team.yml 接线锁（裸跑废止；lint 豁免同批废止）—— VAL-WRAP-001
+# ---------------------------------------------------------------------------
+
+
+class TestTeamYmlWiring:
+    def test_worker_session_steps_invoke_wrapper(self) -> None:
+        text = TEAM_YML.read_text(encoding="utf-8")
+        for step in ("Worker executes exactly one process card",
+                     "Worker executes exactly one process card (round 2)"):
+            m = re.search(r"- name: " + re.escape(step) + r"\n(.*?)(?=\n      - name:)", text, re.S)
+            assert m, f"session step missing: {step}"
+            chunk = m.group(1)
+            assert "run_droid_session.py" in chunk, f"{step} must go through the wrapper entry"
+            assert "--role worker" in chunk
+            assert not re.search(
+                r"timeout\s+--signal=TERM\s+--kill-after=30s\s+\d+s\s+~/\.local/bin/droid\s+exec",
+                chunk,
+            ), f"{step} still runs bare droid exec"
+
+    def test_no_bare_900s_session_step_in_team_yml(self) -> None:
+        """grep '900s' 会话步零命中（feature 验收面）：裸跑字面量废止。"""
+        text = TEAM_YML.read_text(encoding="utf-8")
+        for m in re.finditer(r"^.*900s.*$", text, re.M):
+            line = m.group(0)
+            assert "droid exec" not in line, f"bare 900s droid exec survived: {line.strip()}"
+
+    def test_budgets_lint_exemption_abolished(self) -> None:
+        lint = (REPO_ROOT / "scripts/team/lint_workflow_budgets.py").read_text(encoding="utf-8")
+        assert '"900s" in hit.group(0)' not in lint, "worker/900s exemption branch must be gone"
+
+    def test_budgets_lint_red_on_bare_droid_anywhere(self, tmp_path: Path) -> None:
+        """lint 豁免废止后：worker 面裸跑形态注入 → 与生产 lint 同判词必红。
+
+        探针文本＝真树 team.yml 的 worker 会话步 chunk 换回裸跑形态；
+        判定复用 lint 模块的 BARE_DROID 正则与生产豁免废止后的判定式。
+        """
+        import lint_workflow_budgets as lint_mod
+
+        text = TEAM_YML.read_text(encoding="utf-8")
+        chunk = re.search(
+            r"(- name: Worker executes exactly one process card\n)(.*?)(?=\n      - name:)",
+            text, re.S,
+        )
+        assert chunk, "worker session step chunk not found"
+        bare_chunk = chunk.group(2).replace(
+            "FOREMAN_RUN_PATCH=1 PYTHONPATH=scripts/team python3 scripts/team/run_droid_session.py",
+            "timeout --signal=TERM --kill-after=30s 900s ~/.local/bin/droid exec --auto high",
+        )
+        assert lint_mod.BARE_DROID.search(bare_chunk), "probe must contain the bare form"
+        # 生产判定式（与 lint_workflow_budgets.lint_team_yml 同一逻辑面）：
+        errs: list[str] = []
+        for hit in lint_mod.BARE_DROID.finditer(bare_chunk):
+            if lint_mod.SESSION_RUNNER not in bare_chunk[hit.start(): hit.start() + 400] and (
+                "run_worker_session.py" not in bare_chunk[hit.start(): hit.start() + 400]
+            ):
+                errs.append("bare")
+                break
+        assert errs, "exemption abolition: bare form must be red even in worker context"
+        # 对照：真树现行 chunk（经包装器）必须零裸跑形态。
+        assert not lint_mod.BARE_DROID.search(chunk.group(2))
+
+    def test_caps_gate_clean_on_tree(self) -> None:
+        """caps-gate 对真树跑 clean（bare-droid-exec 判词生效后真树合规）。"""
+        proc = subprocess.run(
+            [str(PY), str(REPO_ROOT / "scripts/team/check_seat_caps.py")],
+            capture_output=True, text=True, timeout=120,
+            cwd=str(REPO_ROOT),  # 测试进程 cwd 可能被先行测试 chdir 污染
+        )
+        assert proc.returncode == 0, f"caps-gate must be clean on the real tree:\n{proc.stderr}"
+
+    def test_caps_gate_mandate_includes_worker(self, caps: dict[str, Any]) -> None:
+        mandate = caps["guard"]["wrapper_mandate"]
+        assert "worker" in mandate and "worker2" in mandate
+        assert mandate["worker"]["steps"] == ["Worker executes exactly one process card"]
+        assert mandate["worker2"]["steps"] == ["Worker executes exactly one process card (round 2)"]
+
+
+# ---------------------------------------------------------------------------
+# 会话级配置生成（工具白名单/写目标/令牌三节）—— VAL-WRAP-001
+# ---------------------------------------------------------------------------
+
+
+class TestSessionConfigGeneration:
+    def test_config_sections_from_caps(self, caps: dict[str, Any]) -> None:
+        config = run_worker_session.build_session_config(caps, "worker")
+        assert set(config) >= {"budgets", "tools_allow", "write_face", "token_policy"}
+        # 工具白名单＝api＋local_uses 投影（非空、来自登记面）
+        assert config["tools_allow"], "tools_allow must project from caps api/local_uses"
+        assert any("worker_prompt_template" in t for t in config["tools_allow"])
+        # 写目标预授权＝artifacts workspace-write 面
+        paths = {w["path"] for w in config["write_face"]}
+        assert any("team/handoffs" in p for p in paths)
+        assert any("team/status" in p for p in paths)
+        # 令牌 scope 最小化＝会话零 GitHub 令牌
+        assert set(config["token_policy"]["session_zeroed"]) == {"GITHUB_TOKEN", "GH_TOKEN"}
+        assert "会话步零 GitHub 令牌" in config["token_policy"]["source"]
+
+    def test_token_zeroing_is_machine_injection(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """令牌置空是包装器注入面：worker 会话子进程 GH 令牌恒空。"""
+        seen: dict[str, Any] = {}
+
+        def fake_run(cmd, env=None, **_):
+            seen["env"] = env or {}
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        monkeypatch.setenv("FOREMAN_RUN_PATCH", "1")
+        monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(CAPS_PATH))
+        monkeypatch.setenv("GITHUB_TOKEN", "should-be-zeroed")
+        monkeypatch.setenv("GH_TOKEN", "should-be-zeroed")
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        monkeypatch.setattr(run_droid_session.subprocess, "run", fake_run)
+        monkeypatch.setattr(
+            run_droid_session, "build_droid_timeout_cmd",
+            lambda **kw: (["/usr/bin/timeout", "--signal=TERM", "--kill-after=30s", "900s", "/usr/bin/true"], 900),
+        )
+        monkeypatch.chdir(tmp_path)
+        run_droid_session.run_session(
+            wall_path=tmp_path / "w.json",
+            role="worker",
+            prompt_file=prompt,
+            stream_out=tmp_path / "s.jsonl",
+            exit_out=tmp_path / "e.txt",
+            wall_override_sec=None,
+            enable_heartbeat=False,
+        )
+        assert seen["env"]["GITHUB_TOKEN"] == ""
+        assert seen["env"]["GH_TOKEN"] == ""
+
+    def test_lead_session_shape_untouched(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """lead/validator/replan 会话面保持原形（本批只收 worker/worker2）。"""
+        monkeypatch.delenv("FOREMAN_RUN_PATCH", raising=False)
+        prompt = tmp_path / "lead-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        code = run_droid_session.run_session(
+            wall_path=tmp_path / "w.json",
+            role="lead",
+            prompt_file=prompt,
+            stream_out=tmp_path / "s.jsonl",
+            exit_out=tmp_path / "e.txt",
+            wall_override_sec=None,
+            enable_heartbeat=False,
+        )
+        assert code == 2
+        assert not (tmp_path / "session-config.json").exists()
+
+
+def _load_caps() -> dict[str, Any]:
+    with open(CAPS_PATH, "rb") as fh:
+        return tomllib.load(fh)

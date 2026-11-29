@@ -52,7 +52,15 @@ python3 scripts/team/lint_workflow_needs.py
 
 以上即 CI（foreman-wall contract workflow）在 push/PR 时运行的全部检查：契约测试子集＋五个 lint 脚本（foreman 接线、墙退出、Projects 解析、预算参数、needs 悬空引用）。
 
-当前基线：599 passed, 2 skipped。
+当前基线：1081 passed, 2 skipped。
+
+## 面墙骨架批施工（2026-11-29）
+
+设计稿 v3.0 过三席对抗审＋大哥 16 项裁决后的首批施工（分支 `feat/wall-v3-skeleton`，每 feature 一 commit，全部带 `wall-registry-change: true` 声明）：
+
+- **F1 施工前清理**（C1-C5）：`job_timeout_min` 键名另立＋三值一致契约（`tests/test_wall_v3_budget_keys.py`）＋锚句行号修正。
+- **F2 门清单文件化**：`docs/specs/foreman-caps.v1.toml`（七席＋零号门，schema 一次定死）＋`scripts/team/check_seat_caps.py`（caps-gate 守卫，判词族七条定死、退出码三态）＋契约测试（`tests/test_seat_caps_contract.py`）。
+- **F3 工人席收包装器**：worker/worker2 会话步废止裸 `timeout…900s droid exec`，改经 `scripts/team/run_droid_session.py --role worker`（与 lead/validator 接线口径同形）。工人席执法面＝`scripts/team/run_worker_session.py`：预算唯一来源＝门清单 `[seat.worker.budgets]`（不硬编码 900s）；会话级配置（工具白名单/写目标预授权/令牌 scope）从门清单确定性生成落 `session-config.json`；拒启 fail-loud（门清单键缺失→exit 2，会话永不启动）；会话子进程 GitHub 令牌机器置空；越界写扫描（判词 out-of-scope-write）对白名单外写入判红。同批：caps TOML `wrapper_mandate` 入册 worker/worker2、契约测试 mandate 锁扩、budgets lint 的 worker/900s 豁免分支废止（裸跑形态对全席一律红）、`tests/test_worker_wrapper.py` 常驻负例（拒启/越界写必死样本 28 例）。caps-gate 对真树 clean。
 
 ## 领班面墙 API 设计稿（v3.0，2026-11-27）
 
