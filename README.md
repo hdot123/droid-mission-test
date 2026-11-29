@@ -52,7 +52,7 @@ python3 scripts/team/lint_workflow_needs.py
 
 以上即 CI（foreman-wall contract workflow）在 push/PR 时运行的全部检查：契约测试子集＋五个 lint 脚本（foreman 接线、墙退出、Projects 解析、预算参数、needs 悬空引用）。
 
-当前基线：1157 passed, 2 skipped。
+测试基线数字以 CI 为准（`foreman-wall contract` workflow 每次运行的 pytest 汇总行）——不在本文档硬编码，防文档漂移。
 
 ## 面墙骨架批施工（2026-11-29）
 
@@ -67,6 +67,15 @@ caps-gate 对真树 clean。
 - **F4 体外执法监督者**：`scripts/team/session_supervisor.py` 与被执法会话异进程，终止序列照引擎 `run_lead.sh` 形制——写哨兵（`session-terminated.reason`，先行于任何信号，写失败 fail-loud）→ SIGTERM 进程组（负 PID 组信号，会话经 setsid 启动）→ 宽限窗 → 仍存活 SIGKILL 进程组；超时基座与包装器同源（读门清单 `soft_timeout_sec`，缺席回退 `droid_wall_sec`，无双轨）；E1 失效面负例（监督者被杀/哨兵不可写＝产物不采信，强制失败）常驻。
 - **F5 必死样本族与延迟实测**：`tests/test_wall_v3_must_die.py` 17 例常驻负例——SL-1 恒挂桩五断言（退出码/哨兵在案/进程组真死/监督记录/产物不采信）、SL-3 伪造叙事桩（verdict schema 必拒无证据因果）、组件面归族核验＋集成闭环（包装器→杀链→哨兵→产物门同 run_dir 咬合）；执法延迟 T0/T1/T2 三时点 N≥5 采样取上界，实测剖面落 `tests/fixtures/wall-v3/latency.json`（合成式上界＝宽限＋SIGKILL 确认窗，非写死常数）。
 - **F6 CI 接线与 PR**：`.github/workflows/foreman-wall-ci.yml` 恒跑面扩——骨架测试面（seat_caps 契约/包装器/监督者/必死样本/接线锁）逐文件点名入 pytest 步＋caps-gate 守卫步恒跑（零 step 级 if、零 continue-on-error，push+PR 两腿同面）＋`ci-ok` 聚合门禁（needs 收口、只认 success）；接线语义由 `tests/test_caps_ci_wiring.py` 锁定（恒跑恰一步/无 skip/无掩蔽/success-only 聚合/接线目标在树）；`wall-registry-change` 通道负例（改 caps TOML/守卫本体/CI 载体的变更集无声明行→判词 `wall-registry-change-undeclared` 红，tmp 探针树零真树污染）。
+
+## user-testing round-2 修复批（skeleton-fix-round5，2026-11-29）
+
+VAL-CI-001 终项＋文本回归收口（PR #977 追加提交）：
+
+- **声明判词接真实执法点**：caps-gate 新增 `--pr-diff` 模式——PR base...HEAD diff 新增行作声明真源，逐行 strip 后与 `# wall-registry-change: true` 全等（散文提及/裸字样/常驻标记一律不算）；CI 的 `foreman-wall-ci.yml` PR 腿新增 changeset 守卫步（`git diff origin/base...HEAD` 落盘 RUNNER_TEMP 喂守卫，PR body 声明通道照引擎 U-3 形制；push 腿全树步兜底）。已提交的未声明墙本体变更由此可判红。
+- **全树模式语义修正**：不再消费 TOML 常驻声明标记（那是 --changes 语义混入，曾致未声明变更集恒假绿）——全树专职 schema/不变式/接线执法；声明判词只在变更集模式（--changes/--pr-diff）执法。
+- **接线锁同批改**：`tests/test_caps_ci_wiring.py` 守卫位锁改为「PR 腿恰有 changeset 守卫步（PR-only 门＋merge-base 三点 diff＋声明通道）＋push 腿全树兜底步」，新增变异负对照（删 changeset 步必红/退化为全树必红/剥 PR-only 门必红）；step 切片读取面扩到多行 `run: |` 块体。
+- **文本回归收口**：树内锚对 HEAD 重锚（assemble 集群 :4441→:4463、:851→:862、TOML :4389→:4411 与 :851→:862 等预存错锚；BYOM/validate2/revalidate2 镜像集群全量实测重锚）＋`tests/test_team_yml_anchor_lock.py` 锚回归锁（全树 `team.yml:N`/`:N` 锚逐条内容解析＋历史 by-design 锚显式白名单须带「历史锚」语义标注）；README 基线计数改指 CI（删硬编码数字防再漂移）。
 
 ## 领班面墙 API 设计稿（v3.0，2026-11-27）
 

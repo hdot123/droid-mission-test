@@ -364,7 +364,7 @@ lead / worker / replan / assemble 会话**无构造入口**：包装器不向这
 2. **负对照共用生产校验路径**：负例（各节违约表）与生产校验用同一 jsonschema 校验器实现——测试红即生产红，牙齿一致（对位引擎 `tests/test_module_capabilities_contract.py` 负对照形制）。
 3. **判词只增不改**：§2/§3/§4/§5 枚举词表只增不改；改名/删枚举值即破坏下游采认（对位判词纪律要点 4）。
 4. **演进规则（v1→v2→…）**：schema_version 常量随之递增；旧版本读取兼容窗口一次裁定期（大哥裁），窗口外旧版本拒收——不做无限兼容。
-5. **采认对位**：verdict/plan-v2 的采认链沿用现状 fail-closed pick 与 adopt 面（`team.yml:1732` run_adopt_step、`:4420` pick_verdict_from_wall）——schema 演进不放松采认 fail-closed 语义。
+5. **采认对位**：verdict/plan-v2 的采认链沿用现状 fail-closed pick 与 adopt 面（`team.yml:1732` run_adopt_step、`:4442` pick_verdict_from_wall）——schema 演进不放松采认 fail-closed 语义。
 
 ---
 

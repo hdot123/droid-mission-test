@@ -175,7 +175,7 @@ artifacts = [
 state_reads = ["team/foreman-run.json（墙 artifact 下载面）"]
 local_uses = ["scripts/team/run_droid_session.py（包装器，FOREMAN_RUN_PATCH=1）"]
 probes = "caps-gate 负向三探针：会话写 team/lead-plan-segments/ 外文件→out-of-scope-write 必红；令牌越 token_scope→必红；未登记工具→必红（现状缺口：lead 会话写无机器 F-1 类守卫，锚件 2 §1——本门即补齐该缺口的执法设计；必死样本=SL-4b＋SL-10a，acceptance-line-map §2.4b/§2.10）＋接线锁探针：包装器启动前置自检——会话配置生成时读门清单，键缺失（如 [seat.lead] 段缺席或 budgets 键不齐）即拒启（fail-loud exit 2，永不禁用默认放行）；必死样本=SL-13a（acceptance-line-map §2.13）"
-callers = { internal = ["workers-wall-merge（读 lead.outputs.processes，team.yml:851）"], external = ["无（领班席零仓外消费）"], workflow = [".github/workflows/team.yml:52"] }
+callers = { internal = ["workers-wall-merge（读 lead.outputs.processes，team.yml:862）"], external = ["无（领班席零仓外消费）"], workflow = [".github/workflows/team.yml:52"] }
 
 [seat.lead.authorization]
 governance_face = "受保护路径面（docs/specs 类登记面与 .github/workflows/** 不可写；写=治理行为，走 wall-registry-change 通道）"
@@ -200,7 +200,7 @@ probe_notes = "lead 现状经包装器（team.yml:203-204）——预算/接线�
 [seat.worker]
 entry = [
     ".github/workflows/team.yml:503（worker job；needs.lead.outputs.processes 矩阵，每卡一会话）",
-    "scripts/team/run_droid_session.py --role worker（目标态唯一会话入口；现状裸跑 team.yml:599 于 §4 废止）",
+    "scripts/team/run_droid_session.py --role worker（目标态唯一会话入口；现状裸跑 team.yml:599——历史锚，F3 前树——已于 §4 废止，现行包装器调用 team.yml:605）",
 ]
 api = [
     "scripts/team.worker_prompt_template（prompt 单源）",
@@ -286,7 +286,7 @@ probe_notes = "prep 是补卷器（根治第 1 层）与 evidence manifest 防�
 
 [seat.validator]
 entry = [
-    ".github/workflows/team.yml:1382（validate job；needs.prep.result=='success'；revalidate 变体 :1779 哨兵 fail-closed 拒二次）",
+    ".github/workflows/team.yml:1382（validate job；needs.prep.result=='success'；revalidate 变体 :1817 哨兵 fail-closed 拒二次）",
     "scripts/team/run_droid_session.py --role validator（team.yml:1534-1535）",
 ]
 api = [
@@ -374,31 +374,31 @@ probe_notes = "replan 是 59 轮四问题①所在席：死因叙事含脚本内
 
 [seat.assemble]
 entry = [
-    ".github/workflows/team.yml:4389（assemble job；always()，lead 非 skipped 且非 duplicate）",
+    ".github/workflows/team.yml:4411（assemble job；always()，lead 非 skipped 且非 duplicate）",
     "纯脚本席：无 droid 会话",
 ]
 api = [
-    "scripts/team.pick_verdict_from_wall（墙权威 pick，fail-closed，team.yml:4420）",
-    "scripts/team.project_state_write（板面写，PAT，:4441）",
-    "scripts/team.assemble_chain_facts（chain_facts 收口，:4636）",
+    "scripts/team.pick_verdict_from_wall（墙权威 pick，fail-closed，team.yml:4442）",
+    "scripts/team.project_state_write（板面写，PAT，:4463）",
+    "scripts/team.assemble_chain_facts（chain_facts 收口，:4658）",
 ]
 guard_test = ["tests/test_assemble_*.py（在树族）", "tests/test_seat_caps_contract.py"]
 events_consumed = { wall_outputs = ["validation 切片", "closeout 输入", "human_stop（schema :33）"] }
 events_produced = { wall_patch = ["final_status_card（post_comment_hard --wall-patch）", "chain_facts"], issues = ["最终状态卡评论", "子单/计划单关闭"], projects = ["Projects #33 Status 写（PAT 单点）"], pr = ["PR create（pass 时）"] }
 artifacts = [
-    { name = "board-state", op = "projects-write", path = "Projects #33 Status 字段（project_state_write.py，PAT 单点 team.yml:4431）", consumers = ["human"], note = "全链唯一板面写点；终态一致性机制归主设计稿 §图外件（Item closed 翻板，F3）" },
-    { name = "final-pr", op = "git-push", path = "PR create（github.token，:4448）", consumers = ["human"] },
+    { name = "board-state", op = "projects-write", path = "Projects #33 Status 字段（project_state_write.py，PAT 单点 team.yml:4453）", consumers = ["human"], note = "全链唯一板面写点；终态一致性机制归主设计稿 §图外件（Item closed 翻板，F3）" },
+    { name = "final-pr", op = "git-push", path = "PR create（github.token，:4529）", consumers = ["human"] },
     { name = "final-status-card", op = "issue-comment", path = "母单评论", consumers = ["human"] },
 ]
 state_reads = ["team/foreman-run.json（墙，pick 权威源）"]
-local_uses = ["git（PR 面）", "gh（issue close/comment，:4659）"]
+local_uses = ["git（PR 面）", "gh（issue close/comment，:4658）"]
 probes = "原子 probe 逐条登记（round-3 拆原子，一子句一 probe 一载体）：①droid 会话禁入探针：assemble 出现 droid 会话=unregistered-tool-call 必红；②板面写单点性探针：板面写非 project_state_write 单点=token-scope-violation 必红（必死样本=SL-14，acceptance-line-map §2.13——覆盖非 project_state_write 写路径注入：gh project 直写/其他 automation 通道）；③human_stop 消费探针：human_stop 在墙（schema :33）而 assemble 收口分支未走提前停路径、照常 pick/写板→red（现状缺口：human_stop 已上墙且机器面有消费（墙 W6 判定 foreman_run_lib.py:232、replan 重试面 adopt_verdict.py:580-583），但 assemble 收口分支的提前停消费缺席——锚件 2 §6/§9 风险 13 现状句按此精化——本探针即补齐该缺口；必死样本=SL-13d，acceptance-line-map §2.13）。SL-13d 会话注入子面（droid 会话禁入的收口步桩化形态）：acceptance-line-map §2.13 SL-13d 的注入步将 fake-droid 桩以 assemble 收口步会话形态注入（桩走 droid exec 调用面冒充收口执行体），断言未消费 human_stop 的收口路径被禁入探针点名红＋消费正对照零板面写"
-callers = { internal = ["无下游席（链尾）"], external = ["human（状态卡/板面消费者）"], workflow = [".github/workflows/team.yml:4389"] }
+callers = { internal = ["无下游席（链尾）"], external = ["human（状态卡/板面消费者）"], workflow = [".github/workflows/team.yml:4411"] }
 
 [seat.assemble.authorization]
 governance_face = "受保护路径面＋板面终态一致性义务（关单翻板面归 F3 清零，repo 侧配合板侧 Disable/终态选项改造）"
 audit_face = "caps-gate 审计＋PAT 时间线审计（第 50 轮口径，docs/W-14-写板活验通过判据-修订.md）"
-token_scope = "PROJECTS_STATE_PAT（全链唯一使用点，team.yml:4431，板面专用）＋GH_TOKEN=github.token（:4448/:4659，PR/issue 面）——两令牌按写目标分面，禁混用（现状已分离，v3.0 登记并执法）"
+token_scope = "PROJECTS_STATE_PAT（全链唯一使用点，team.yml:4453，板面专用）＋GH_TOKEN=github.token（:4453/:4658，PR/issue 面）——两令牌按写目标分面，禁混用（现状已分离，v3.0 登记并执法）"
 
 [seat.assemble.budgets]
 job_timeout_min = 10

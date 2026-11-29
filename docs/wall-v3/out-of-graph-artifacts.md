@@ -45,7 +45,7 @@
 |---|---|---|---|---|---|---|
 | ① | 板面 Item closed 自动化（关单翻板） | 图外自动化 | 板侧 Projects #33 内建工作流；证据 `docs/板面关单翻板-最小操作指引.md:12-14` | 禁绝（板侧 Disable/终态选项改造）＋收编（图内漂移对账与再同步） | 大哥（板侧）＋装配席（再同步）＋env-check（探测项） | §2.1/§4 |
 | ② | I8-B 标题键控假 PAT 夹具 | 图外载荷 | `team.yml:419`、`:412-432` 区段（命中分支 `:429-432`） | 禁绝（夹具仓化＋生产文本净化＋探针改道） | lead 席默认删行＋大哥退役批（workflow 文本编辑权属施工批，见 §2.2 责任席位行）＋验收席面（活验编排改道） | §2.2/§4 |
-| ③ | BYOM 三件＋FACTORY_API_KEY 全树位点重复展开 | 声明体位点 11 个，跨 4 个 workflow 文件：team.yml 8 个 Write BYOM settings 步（`team.yml:117/:529/:1460/:1880/:2176/:2723/:3702/:4113`，名称行）＋`droid.yml:25`（replica pattern）＋`droid-probe.yml:13`＋`probe6.yml:10`；内联变体面 `droid-probe2.yml`（`:15-17` env 注入＋`:37` 内联 settings.json 写位）＋`probe3.yml`（`:15`＋`:38-40` env 注入＋`:51/:60` 内联写位）；其余探针面 probe/probe4/probe5 与 I8 编排器＋c-fixture 注入面同树入账。**全树口径（对账判据 1 与守卫面 §3.6 与位点集三者同边界）**：`grep -n 'secrets\.' .github/workflows/*.yml` 实测＝12 个 workflow 文件、6 个 secret 名、82 条展开行 | 收编（单点声明体＋全树消费锚＋按席差异化 scope 矩阵呈裁＋台账 1 登记多锚；probe/I8/内联变体族纳入裁定面与对账锚集） | 写板席（声明体）＋大哥（scope 裁定）＋caps-gate（对账） | §2.3/§3.4/§4 |
+| ③ | BYOM 三件＋FACTORY_API_KEY 全树位点重复展开 | 声明体位点 11 个，跨 4 个 workflow 文件：team.yml 8 个 Write BYOM settings 步（`team.yml:117/:529/:1471/:1891/:2187/:2734/:3724/:4135`，名称行）＋`droid.yml:25`（replica pattern）＋`droid-probe.yml:13`＋`probe6.yml:10`；内联变体面 `droid-probe2.yml`（`:15-17` env 注入＋`:37` 内联 settings.json 写位）＋`probe3.yml`（`:15`＋`:38-40` env 注入＋`:51/:60` 内联写位）；其余探针面 probe/probe4/probe5 与 I8 编排器＋c-fixture 注入面同树入账。**全树口径（对账判据 1 与守卫面 §3.6 与位点集三者同边界）**：`grep -n 'secrets\.' .github/workflows/*.yml` 实测＝12 个 workflow 文件、6 个 secret 名、82 条展开行 | 收编（单点声明体＋全树消费锚＋按席差异化 scope 矩阵呈裁＋台账 1 登记多锚；probe/I8/内联变体族纳入裁定面与对账锚集） | 写板席（声明体）＋大哥（scope 裁定）＋caps-gate（对账） | §2.3/§3.4/§4 |
 | ④ | verdict.json/md 顶层孤儿件 | 图外产物 | mission 工作区顶层两件（2026-11-27T08:07 生成，非 repo 树、非 git tracked） | 禁绝（清理）＋收编（命名空间合法落点＋防复活负例） | 写板席（命名空间）＋大哥/人工（清理） | §2.4/§4 |
 | ⑤ | env-check 五 secrets 全量入环境 | 图外凭证面 | `env-check.yml:82-86`（gate 步 5 件）、`:238-240`（wall 步 3 件重复） | 收编（按消费分离注入：wall 步归零＋台账登记暴露面） | env-check 零号门＋写板席（施工）＋caps-gate（对账） | §2.5/§3.5/§4 |
 | ⑥ | memory/ 运行态图外会话面 | 图外会话面 | `memory/log/2026-11-27-sessions.md`（会话记录面）；untracked 运行态树 | 收编（接口收口：证据入库单点＋门清单禁写＋台账登记） | 改计划席（输入面）＋写板席（入库规范）＋领班席（编排声明） | §2.6/§4 |
@@ -62,12 +62,12 @@
 
 | 要素 | 内容 |
 |---|---|
-| 现位置 | 板侧 Projects #33 → Workflows → Built-in「Item closed」（板面设置，非 repo 树）；现象证据 `docs/板面关单翻板-最小操作指引.md:12-14`（三单实测行）、机制结论 `:22`；仓内唯一板面写点对照 `team.yml:4453`（PAT 注入）/`:4441`（project_state_write 调用） |
+| 现位置 | 板侧 Projects #33 → Workflows → Built-in「Item closed」（板面设置，非 repo 树）；现象证据 `docs/板面关单翻板-最小操作指引.md:12-14`（三单实测行）、机制结论 `:22`；仓内唯一板面写点对照 `team.yml:4453`（PAT 注入）/`:4463`（project_state_write 调用） |
 | 图外性判定 | 触发面图外（工单关闭事件无 workflow 触发器可挂）＋执行体图外（`github-project-automation` 平台系统演员，全仓 grep 零命中，`:20`）＋写目标未授权（Status=施工中不是任何席位门清单的门，与装配席 projects-write 单点面冲突） |
 | 收编/禁绝 | 板侧禁绝（大哥按 `:26-33` 指引二选一改造）＋图内收编（装配席漂移对账/再同步＋env-check 探测项＋墙记 board_drift） |
 | 责任席位 | 板侧规则状态＝大哥（板面所有者，人工一次）；漂移检测与再同步＝装配席（写板单点）；探测项＝env-check 零号门 |
 
-**现状与锚**：assemble 窗内 PAT 写板「已验收」（`team.yml:4453`/`:4441`，演员=PAT 持有人）→人工关单→1–2 秒内 Status 被翻回「施工中」，演员 `github-project-automation`（#761/#763/#764 三单同构，时间线见 `docs/板面关单翻板-最小操作指引.md:12-14`）。专档结论原文：翻板不是流水线代码造成的，repo 内无可拦截、可修正的写入点（`:3` 状态行、`:18-22` 排查节）。该自动化的规则体住在 GitHub Projects 板面设置（Built-in workflow「当项目中的项被关闭时→Set Status=施工中」），repo 树内无其文本。
+**现状与锚**：assemble 窗内 PAT 写板「已验收」（`team.yml:4453`/`:4463`，演员=PAT 持有人）→人工关单→1–2 秒内 Status 被翻回「施工中」，演员 `github-project-automation`（#761/#763/#764 三单同构，时间线见 `docs/板面关单翻板-最小操作指引.md:12-14`）。专档结论原文：翻板不是流水线代码造成的，repo 内无可拦截、可修正的写入点（`:3` 状态行、`:18-22` 排查节）。该自动化的规则体住在 GitHub Projects 板面设置（Built-in workflow「当项目中的项被关闭时→Set Status=施工中」），repo 树内无其文本。
 
 **图外性判定（三条成立）**：
 
@@ -120,7 +120,7 @@
 
 | 要素 | 内容 |
 |---|---|
-| 现位置 | **全树实测口径（对账判据 1 与守卫面同边界）**：`grep -n 'secrets\.' .github/workflows/*.yml` ＝ 12 个 workflow 文件、6 个 secret 名、82 条展开行。其中「Write BYOM settings」声明体位点 11 个，跨 4 个 workflow 文件：team.yml 8 个会话步（`:117/:529/:1460/:1880/:2176/:2723/:3702/:4113`，名称行）＋`droid.yml:25`（replica pattern，caller-side gateway auth）＋`droid-probe.yml:13`（same as droid.yml v5）＋`probe6.yml:10`（replica pattern）；每步 env 注入两到三件＋写文件 heredoc（如 team.yml lead `:131-149` 区段：headers 键位 `:133-135`、`x-opencode-session` 头 `:134`、apiKey 位 `:141`；droid.yml 同构块 `:25-60` 区段）；FACTORY_API_KEY 独立步注 team.yml 8 处（`:157/:568/:1501/:1916/:2209/:2757/:3738/:4147`）＋`droid.yml:62`＋`droid-probe.yml:46`＋`probe6.yml:44`。**内联变体面（同构写位、无命名步）**：`droid-probe2.yml`（`:15-17` env 三件注入＋`:37` 内联 settings.json 写位）与 `probe3.yml`（`:15` 单件注入＋`:38-40` 三件注入＋`:51/:60` 内联写位）。**同树其余凭证位点**：probe.yml `:16/:22`（WORKER_CI_KEY）、probe4.yml `:10-11`（WORKER_CI_KEY＋GO_GITHUB_RUN_TOKEN）、probe5.yml `:10-11`（WORKER_CI_KEY＋GW_TOKEN_KNOWN）、env-check.yml（`:82-86` gate 步五件＋`:238-240` wall 步三件——件⑤分账）、I8 编排器 `i8-zero-escape-live-orchestrator.yml` 五组三件注入（`:100-102`/`:182-184`/`:256-258`/`:308-310`/`:345-347`，含**第 6 secret `I8_TEAM_TRIGGER_PAT` 5 行**——全树唯一使用面）、c-fixture `:41-42`（两件探针面）。六名清单：FACTORY_API_KEY 16 行／WORKER_CI_KEY 21 行／GW_TOKEN_KNOWN 12 行／GO_GITHUB_RUN_TOKEN 20 行／PROJECTS_STATE_PAT 8 行／I8_TEAM_TRIGGER_PAT 5 行 |
+| 现位置 | **全树实测口径（对账判据 1 与守卫面同边界）**：`grep -n 'secrets\.' .github/workflows/*.yml` ＝ 12 个 workflow 文件、6 个 secret 名、82 条展开行。其中「Write BYOM settings」声明体位点 11 个，跨 4 个 workflow 文件：team.yml 8 个会话步（`:117/:529/:1471/:1891/:2187/:2734/:3724/:4135`，名称行）＋`droid.yml:25`（replica pattern，caller-side gateway auth）＋`droid-probe.yml:13`（same as droid.yml v5）＋`probe6.yml:10`（replica pattern）；每步 env 注入两到三件＋写文件 heredoc（如 team.yml lead `:131-149` 区段：headers 键位 `:133-135`、`x-opencode-session` 头 `:134`、apiKey 位 `:141`；droid.yml 同构块 `:25-60` 区段）；FACTORY_API_KEY 独立步注 team.yml 8 处（`:157/:568/:1512/:1927/:2220/:2768/:3760/:4169`）＋`droid.yml:62`＋`droid-probe.yml:46`＋`probe6.yml:44`。**内联变体面（同构写位、无命名步）**：`droid-probe2.yml`（`:15-17` env 三件注入＋`:37` 内联 settings.json 写位）与 `probe3.yml`（`:15` 单件注入＋`:38-40` 三件注入＋`:51/:60` 内联写位）。**同树其余凭证位点**：probe.yml `:16/:22`（WORKER_CI_KEY）、probe4.yml `:10-11`（WORKER_CI_KEY＋GO_GITHUB_RUN_TOKEN）、probe5.yml `:10-11`（WORKER_CI_KEY＋GW_TOKEN_KNOWN）、env-check.yml（`:82-86` gate 步五件＋`:238-240` wall 步三件——件⑤分账）、I8 编排器 `i8-zero-escape-live-orchestrator.yml` 五组三件注入（`:100-102`/`:182-184`/`:256-258`/`:308-310`/`:345-347`，含**第 6 secret `I8_TEAM_TRIGGER_PAT` 5 行**——全树唯一使用面）、c-fixture `:41-42`（两件探针面）。六名清单：FACTORY_API_KEY 16 行／WORKER_CI_KEY 21 行／GW_TOKEN_KNOWN 12 行／GO_GITHUB_RUN_TOKEN 20 行／PROJECTS_STATE_PAT 8 行／I8_TEAM_TRIGGER_PAT 5 行 |
 | 图外性判定 | 重复展开≠登记（同一能力面多份平行配置、零登记零对账）＋无席位差异声明（四角色同拿三件＋同模型条目，多发票证=图外能力）＋写文件位图外（`~/.factory/settings.json` 是 runner 会话外配置面，生命周期无登记，session 结束即弃）＋**收口面完整性（round-2 全树口径）**：硬规则⑨「全部凭证」口径下，凭证收口不因 workflow 文件归属（非领班席生产/探针/I8 面）而遗漏——`droid.yml`（@droid 触发的生产 workflow）、probe 族（workflow_dispatch 探针）与 I8 编排器/c-fixture/内联变体面的凭证位点与领班席同树同构，不收编则位点对账判据（§3.6 判据 1）在全生产 workflow 树上必然失配 |
 | 收编/禁绝 | 收编（单点声明体＋全树调用位变消费锚＋按席差异化 scope 矩阵呈裁＋台账 1 登记多锚；probe/I8/内联变体族纳入裁定面与对账锚集） |
 | 责任席位 | 声明体与收口＝写板席；scope 裁定＝大哥（本稿给呈裁清单，probe 族一并呈裁）；对账执行＝caps-gate；台账登记＝钥匙面（§3.3 条目①-④） |
@@ -325,12 +325,12 @@ track_ref = "docs/wall-v3/out-of-graph-artifacts.md §2.2"
 
 | # | name | kind | access | nature | status | opens（消费面） | consumes 锚 |
 |---|---|---|---|---|---|---|---|
-| ① | FACTORY_API_KEY | factory_cli_key | read | use | active | droid CLI 会话模型面（team.yml 8 席位会话步 env 直传＋droid/droid-probe/probe3/probe6/droid-probe2 探针面＋env-check gate/wall＋c-fixture 探针） | team.yml `:157/:568/:1501/:1916/:2209/:2757/:3738/:4147`＋`droid.yml:62`＋`droid-probe.yml:46`＋`droid-probe2.yml:17`＋`probe3.yml:40`＋`probe6.yml:44`＋env-check.yml `:82/:238`＋c-fixture `:41`——全树 16 行 |
-| ② | WORKER_CI_KEY | worker_gateway_key | read | use | active | BYOM headers `x-ci-key` 位＋probe 族网关鉴权 | 声明体位点：team.yml `:120/:531/:1463/:1883/:2178/:2725/:3705/:4115` 区段＋`droid.yml:25`＋`droid-probe.yml:13`＋`droid-probe2.yml:15`＋`probe3.yml:15/:38`＋`probe6.yml:10` 区段＋env-check.yml `:83/:239`＋c-fixture `:42`＋probe.yml `:16/:22`＋probe4.yml `:10`＋probe5.yml `:10`——全树 21 行；③收口后=1 声明体锚＋全树调用锚 |
+| ① | FACTORY_API_KEY | factory_cli_key | read | use | active | droid CLI 会话模型面（team.yml 8 席位会话步 env 直传＋droid/droid-probe/probe3/probe6/droid-probe2 探针面＋env-check gate/wall＋c-fixture 探针） | team.yml `:157/:568/:1512/:1927/:2220/:2768/:3760/:4169`＋`droid.yml:62`＋`droid-probe.yml:46`＋`droid-probe2.yml:17`＋`probe3.yml:40`＋`probe6.yml:44`＋env-check.yml `:82/:238`＋c-fixture `:41`——全树 16 行 |
+| ② | WORKER_CI_KEY | worker_gateway_key | read | use | active | BYOM headers `x-ci-key` 位＋probe 族网关鉴权 | 声明体位点：team.yml `:120/:531/:1474/:1894/:2189/:2736/:3727/:4137` 区段＋`droid.yml:25`＋`droid-probe.yml:13`＋`droid-probe2.yml:15`＋`probe3.yml:15/:38`＋`probe6.yml:10` 区段＋env-check.yml `:83/:239`＋c-fixture `:42`＋probe.yml `:16/:22`＋probe4.yml `:10`＋probe5.yml `:10`——全树 21 行；③收口后=1 声明体锚＋全树调用锚 |
 | ③ | GW_TOKEN_KNOWN | cf_ai_gateway_run_token | read | use | active | BYOM headers `cf-aig-authorization` 位 | 声明体位点：team.yml 8 位点区段＋`droid.yml:25`＋`probe6.yml:10` 区段（droid-probe.yml/droid-probe2.yml 无此件）＋env-check.yml `:84`＋probe5.yml `:11`——全树 12 行 |
 | ④ | GO_GITHUB_RUN_TOKEN | github_pat（kind 初判，装配盘点回填） | read | use | active | BYOM `apiKey` 位（模型网关鉴权）＋probe 族 | 声明体位点（同②11 位点区段＋`droid-probe2.yml:16`＋`probe3.yml:39`）＋env-check.yml `:85`＋I8 编排器 `:101/:183/:257/:309/:346`＋probe4.yml `:11`＋probe6.yml `:13` 区段——全树 20 行 |
-| ⑤ | PROJECTS_STATE_PAT | github_pat | read_write | cap_change | active | 板面写（装配席单点）＋板面探测＋漂移对账读＋I8 编排器探针注入 | `team.yml:4453/:4441`＋env-check.yml `:86/:195/:240`＋I8 编排器 `:102/:184/:258/:310/:347`（样例见 §3.2）——全树 8 行 |
-| ⑥ | GITHUB_TOKEN（github.token） | platform_builtin | read_write | use | active | per-run 临时令牌，按席 token_scope 面（seat-gates §2 逐席已登记：lead `:79/:241`、worker commit `:710`、prep `:1321`、replan 落单 `:2423`、assemble `:4448/:4659` 等） | 参考条目不占编号（照引擎 GITHUB_TOKEN 先例 `key-registry.toml:36-37`） |
+| ⑤ | PROJECTS_STATE_PAT | github_pat | read_write | cap_change | active | 板面写（装配席单点）＋板面探测＋漂移对账读＋I8 编排器探针注入 | `team.yml:4453/:4463`＋env-check.yml `:86/:195/:240`＋I8 编排器 `:102/:184/:258/:310/:347`（样例见 §3.2）——全树 8 行 |
+| ⑥ | GITHUB_TOKEN（github.token） | platform_builtin | read_write | use | active | per-run 临时令牌，按席 token_scope 面（seat-gates §2 逐席已登记：lead `:79/:241`、worker commit `:710`、prep `:1321`、replan 落单 `:2423`、assemble `:4453/:4658` 等） | 参考条目不占编号（照引擎 GITHUB_TOKEN 先例 `key-registry.toml:36-37`） |
 | ⑥ | CI_KEY（备用件，2026-11-28 实测在列） | gateway_key（族初判，装配盘点回填） | read | use | zombie | 零消费（grep 全树零展开零调用；probe4/probe5 的 `CI_KEY` env 名实为 WORKER_CI_KEY 展开，非此件——`probe4.yml:10`/`probe5.yml:10`） | 零锚；gh secret list 备考名，施工盘点批裁定退役或回役 |
 | ⑦ | I8_LIVE_B_INVALID_GH_TOKEN | github_pat（哑值） | read | use | zombie | I8-B 活验探针（改造后）；生产消费面=0 | 现生产位 `team.yml:419/:430`（②拆除批消除）→改道探针 workflow→退役批 revoked→[[dangling_name]] |
 | ⑧ | I8_TEAM_TRIGGER_PAT（跨轨备考：repo secret 名单 gh secret list 实测不含此名——仅 I8 编排器 env 展开登记，是否独立在役 secret 装配盘点回填） | github_pat（kind 初判，装配盘点回填） | read | use | active | I8 编排器触发面（五组 job 注入：点火/编排/探针面）——team.yml 生产链零消费 | `i8-zero-escape-live-orchestrator.yml:100/:182/:256/:308/:345`——全树 5 行；零值登记（值不入稿）；scope 裁定随 §3.4 呈裁面 |
@@ -350,7 +350,7 @@ track_ref = "docs/wall-v3/out-of-graph-artifacts.md §2.2"
 | validate/revalidate/validate2/revalidate2 | 零（双置空 `:1401-1402/:1513-1514` 面） | 全套 | 有 | 呈裁①（validator 最小集）＋呈裁② |
 | replan | 会话步零；落单步 github.token `:2423` | 全套 | 有 | 呈裁② |
 | prep/prep2 | 报告步 github.token `:1321` | 无（无 droid） | 无 | — |
-| assemble | github.token `:4448/:4659` | 无（无 droid） | 无 | — |
+| assemble | github.token `:4529/:4658` | 无（无 droid） | 无 | — |
 | recorder（目标态独立席） | 无 | 无（承载面同 validator，目标态裁定） | 无 | — |
 
 呈裁两条（§2.3 已述，裁定结果回填本表与 seat-gates token_scope）：**①** validator 族 BYOM 三件最小集（尤其 `cf-aig-authorization`/`apiKey` 位必要性）；**②** FACTORY_API_KEY 与 BYOM `apiKey` 位（GO_GITHUB_RUN_TOKEN）双轨冗余裁定。裁前保守登记现状全量；裁后收窄＋caps-gate 对账判据同步收紧。

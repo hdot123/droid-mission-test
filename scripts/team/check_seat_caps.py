@@ -25,14 +25,20 @@ F2 骨架期口径（AGENTS.md 边界）：bare-droid-exec / wrapper-bypass 的
 缺席或不可解析、[lock] 执法子表（budget_keys/budget_invariants）缺席或空、
 守卫内部类型/键面损坏——任何形态都 exit 2，永不静默绿。
 
-性能口径：全树为文本面扫描（team.yml 4400 行＋声明行扫描），秒级完成。
-变更集模式声明判词真源＝diff 新增行（git show HEAD:<path> vs 工作区文本
-的 unified diff ＋号行；常驻声明行不自动满足——VAL-CI-001 round-1 收口）。
+性能口径：全树为文本面扫描（team.yml 4400 行），秒级完成。
+
+声明判词真源（round-2 收口，VAL-CI-001）：只认 PR diff 的新增行，逐行
+strip 后与声明行全等（散文提及、常驻标记、删除行、上下文行一概不算）。
+全树模式不执法声明判词（常驻声明标记是 --changes 语义，混入全树曾致
+未声明变更集恒假绿）——全树专职 schema/不变式/接线执法；声明判词的
+真实执法点是变更集模式（--changes 或 --pr-diff），CI 里由 PR 腿
+changeset 守卫步喂 base...HEAD diff（接线锁见 tests/test_caps_ci_wiring.py）。
 
 用法：
-    check_seat_caps.py                        # 全树执法（默认）
+    check_seat_caps.py                        # 全树执法（默认；零声明判词）
     check_seat_caps.py --probe-root DIR       # tmp 探针树执法（零真树污染）
     check_seat_caps.py --changes FILE         # 变更集模式（name-status 行）
+    check_seat_caps.py --pr-diff FILE|-       # PR 变更集模式（git diff 原文）
     check_seat_caps.py --json                 # 机器可读 stdout
 """
 from __future__ import annotations
@@ -75,9 +81,42 @@ BARE_DROID_RE = re.compile(
 )
 # 升级闸声明行（变更集文件内注释；行首空白容忍，照引擎 REGISTRY_CHANGE_DECLARATION）。
 WALL_REGISTRY_CHANGE_DECLARATION = "wall-registry-change: true"
+# 声明判词的注释行全等目标（照引擎「只认注释行形态」口径——新增行 strip 后
+# 与此全等才算声明；裸字样行与散文提及一律不算）。
+WALL_REGISTRY_CHANGE_DECLARATION_LINE = f"# {WALL_REGISTRY_CHANGE_DECLARATION}"
 
 # 变更集模式下的登记面/守卫本体/CI 载体词表（读 [guard].registry_face_files）。
 _SCRIPT_DIR = Path(__file__).resolve().parent
+
+# PR diff 新增行的声明真源（round-2 实证：round-1 的「see the ... convention
+# elsewhere」散文句也过了 substring 面匹配——改逐行 strip 后全等）。
+_PR_DIFF_ADDED_LINE_RE = re.compile(r"^\+(?!\+\+)")
+_PR_DIFF_HUNK_HEADER_RE = re.compile(r"^@@")
+
+
+def _added_lines_from_pr_diff(diff_text: str) -> list[str]:
+    """git diff 原文 → 新增行（剥 ``+`` 前缀；hunk 头/上下文/删除行不入面）。"""
+    out: list[str] = []
+    for line in diff_text.splitlines():
+        if _PR_DIFF_HUNK_HEADER_RE.match(line):
+            continue
+        if _PR_DIFF_ADDED_LINE_RE.match(line):
+            out.append(line[1:])
+    return out
+
+
+def _declaration_satisfied_by_lines(lines: list[str], inline_text: str = "") -> bool:
+    """声明判词唯一满足面：某一行 strip 后与注释行形态全等（或显式 --changes-text）。
+
+    照引擎「--changes 判词只认注释行，裸字样不构成声明」口径——新增行
+    strip 后须与 ``# wall-registry-change: true`` 全等；散文提及（substring
+    面匹配）与裸字样行不算声明——round-2 实证「see the ... convention
+    elsewhere」散文句在旧 substring 面匹配下过了，必须红。
+    """
+    if inline_text and WALL_REGISTRY_CHANGE_DECLARATION in inline_text:
+        return True
+    target = WALL_REGISTRY_CHANGE_DECLARATION_LINE.strip()
+    return any(line.strip() == target for line in lines)
 
 # 不变式比较器：op 词表一次定死；未知 op＝环境错误（防 [lock] 漂移静默缩执法）。
 _INVARIANT_OPS = {
@@ -263,29 +302,6 @@ def validate_caps(caps: dict[str, Any]) -> list[str]:
     return errs
 
 
-def _check_registry_face(caps: dict[str, Any], root: Path, text: str) -> list[str]:
-    """恒跑步判词：登记面词表内的文本面出现即要求声明（恒跑语境，全树视作变更集）。"""
-    errs: list[str] = []
-    face_files = caps.get("guard", {}).get("registry_face_files") or []
-    if not face_files:
-        errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [guard].registry_face_files empty")
-        return errs
-    changed_faces = [p for p in face_files if (root / p).exists()]
-    if not changed_faces:
-        return errs
-    has_declaration = any(
-        line.strip().startswith("#") and WALL_REGISTRY_CHANGE_DECLARATION in line
-        for line in text.splitlines()
-    )
-    if not has_declaration:
-        errs.append(
-            f"{RULE_WALL_REGISTRY_CHANGE_UNDECLARED}: registry face files present "
-            f"({', '.join(changed_faces)}) but no '{WALL_REGISTRY_CHANGE_DECLARATION}' "
-            "declaration line found in the changeset"
-        )
-    return errs
-
-
 def _check_workflow_steps(caps: dict[str, Any], root: Path) -> list[str]:
     """bare-droid-exec／wrapper-bypass：只对 [guard.wrapper_mandate] 登记席执法。
 
@@ -345,12 +361,16 @@ def validate_changeset(
     changes: list[tuple[str, str]],
     *,
     root: Path,
-    declaration_seen: bool,
+    added_lines: list[str],
+    inline_text: str = "",
 ) -> list[str]:
-    """变更集模式：改登记面/守卫本体/CI 载体而变更集无声明行 → 判词红。
+    """变更集模式：改登记面/守卫本体/CI 载体而变更集新增行无声明行 → 判词红。
 
-    与恒跑步共用词表（registry_face_files）；declaration_seen 由调用方按
-    变更集文件文本聚合判定（契约测试负例走同一入口）。
+    与全树模式共用词表（registry_face_files）；声明真源由调用方给定——
+    --pr-diff 模式＝PR diff 新增行（CI 真实执法点，已提交变更可判），
+    --changes 模式＝工作区文本减 HEAD 文本的 diff 新增行（探针负例面）。
+    常驻声明标记不满足任何模式（那是旧全树语义混入，VAL-CI-001 round-2
+    收口）；散文提及不算——逐行 strip 全等是唯一满足面。
     """
     errs: list[str] = []
     face_files = caps.get("guard", {}).get("registry_face_files") or []
@@ -358,20 +378,23 @@ def validate_changeset(
         errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [guard].registry_face_files empty")
         return errs
     touched = [p for status, p in changes for f in face_files if p == f or p.endswith(f"/{f}")]
-    if touched and not declaration_seen:
+    declared = _declaration_satisfied_by_lines(added_lines, inline_text)
+    if touched and not declared:
         errs.append(
             f"{RULE_WALL_REGISTRY_CHANGE_UNDECLARED}: registry-face changeset "
-            f"({', '.join(touched)}) lacks '{WALL_REGISTRY_CHANGE_DECLARATION}' declaration"
+            f"({', '.join(touched)}) lacks '{WALL_REGISTRY_CHANGE_DECLARATION}' "
+            "declaration among added lines"
         )
     return errs
 
 
 def _added_lines(root: Path, changes: list[tuple[str, str]]) -> list[str]:
-    """变更集 diff 新增行（声明判词真源：看这次变更带来什么，不看文件常驻面）。
+    """--changes 模式声明真源：工作区文本减 HEAD 文本的 diff 新增行（裸文本）。
 
-    变更集条目逐文件取「工作区文本减 HEAD 文本」的 diff 新增行；不可得
-    （路径缺席于 diff 面或读不出）＝该文件零新增行——常驻声明行不自动
-    满足本次变更集。临时子进程只读（git show 至 stdout，零写盘）。
+    变更集条目逐文件取 unified diff ＋号行并剥 ``+`` 前缀（与 --pr-diff 面
+    同一裸文本形态）；不可得（路径缺席于 diff 面或读不出）＝该文件零新增
+    行——常驻声明行不自动满足本次变更集。临时子进程只读（git show 至
+    stdout，零写盘）。
     """
     added: list[str] = []
     seen: set[str] = set()
@@ -393,32 +416,27 @@ def _added_lines(root: Path, changes: list[tuple[str, str]]) -> list[str]:
         except OSError:
             new = ""
         diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))
-        added.extend(line for line in diff[2:] if line.startswith("+"))
+        added.extend(line[1:] for line in diff[2:] if line.startswith("+") and not line.startswith("+++"))
     return added
 
 
-def _declaration_in_added_lines(root: Path, changes: list[tuple[str, str]], inline_text: str = "") -> bool:
-    """声明行只认变更集 diff 新增行（或显式 --changes-text 内联面）。
-
-    迁移前真源是「变更后文件的磁盘常驻文本」——四个墙本体文件都常驻
-    声明行，导致未声明变更集恒假绿（VAL-CI-001 round-1 实证）。注释行
-    形态（``# wall-registry-change: true``）与内联面同字面采认。
-    """
-    if WALL_REGISTRY_CHANGE_DECLARATION in inline_text:
-        return True
-    for line in _added_lines(root, changes):
-        if line.startswith("+") and line[1:].strip().startswith("#") \
-                and WALL_REGISTRY_CHANGE_DECLARATION in line:
-            return True
-    return False
+def _declaration_in_added_lines(added_lines: list[str], inline_text: str = "") -> bool:
+    """兼容别名（F2 钉树调用面）：现真源＝给定新增行的逐行全等面。"""
+    return _declaration_satisfied_by_lines(added_lines, inline_text)
 
 
 def _declaration_in_changeset(changes: list[tuple[str, str]], root: Path, inline_text: str = "") -> bool:
-    """兼容别名（F2 钉树调用面）：现真源＝diff 新增行。"""
-    return _declaration_in_added_lines(root, changes, inline_text)
+    """--changes 模式声明判定：工作区减 HEAD 的 diff 新增行。"""
+    return _declaration_satisfied_by_lines(_added_lines(root, changes), inline_text)
 
 
 def run_full(root: Path) -> tuple[list[str], dict[str, Any]]:
+    """全树模式：schema/不变式/接线执法专职（零声明判词——round-2 语义修正）。
+
+    声明判词的消费面只剩变更集模式（--changes 探针面＋--pr-diff CI 面）；
+    全树不再读 TOML 常驻标记——那曾把四个墙本体文件的常驻声明行当成
+    每次变更集的满足面，未声明变更恒假绿（VAL-CI-001 round-2 实证）。
+    """
     caps = load_caps(root)
     errs = validate_caps(caps)
     summary: dict[str, Any] = {"mode": "full-tree", "seats": len(caps.get("seat") or {}), "violations": len(errs)}
@@ -430,12 +448,6 @@ def run_full(root: Path) -> tuple[list[str], dict[str, Any]]:
     # 登记席的声明步执法（F3 接线入册后判词面扩到 worker/worker2——AGENTS.md F2
     # 边界：真树 worker 裸跑现状待 F3 废止，不进本批判词面）。
     errs.extend(_check_workflow_steps(caps, root))
-
-    caps_text = ""
-    caps_path = root / CAPS_TOML
-    if caps_path.exists():
-        caps_text = caps_path.read_text(encoding="utf-8")
-    errs.extend(_check_registry_face(caps, root, caps_text))
     summary["mode"] = "full-tree"
     summary["violations"] = len(errs)
     summary["rules"] = sorted({e.split(":", 1)[0] for e in errs})
@@ -456,10 +468,13 @@ def run_probe(root: Path) -> tuple[list[str], dict[str, Any]]:
 
 
 def run_changes(root: Path, changes_file: str, inline_text: str = "") -> tuple[list[str], dict[str, Any]]:
+    """--changes 模式（探针负例面）：声明真源＝工作区减 HEAD 的 diff 新增行。"""
     caps = load_caps(root)
     changes = _read_changes(changes_file)
-    seen = _declaration_in_changeset(changes, root, inline_text)
-    errs = validate_changeset(caps, changes, root=root, declaration_seen=seen)
+    errs = validate_changeset(
+        caps, changes, root=root,
+        added_lines=_added_lines(root, changes), inline_text=inline_text,
+    )
     errs.extend(validate_caps(caps))
     summary: dict[str, Any] = {
         "mode": "changeset",
@@ -470,17 +485,69 @@ def run_changes(root: Path, changes_file: str, inline_text: str = "") -> tuple[l
     return errs, summary
 
 
+def read_pr_diff(path: str) -> str:
+    """PR diff 原文读入（``-``＝stdin；缺席＝环境错误 fail-loud）。"""
+    try:
+        if path == "-":
+            return sys.stdin.read()
+        return Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RuntimeError(f"pr-diff file unreadable: {path}: {exc}") from None
+
+
+def run_pr_diff(root: Path, diff_file: str, inline_text: str = "") -> tuple[list[str], dict[str, Any]]:
+    """PR 变更集模式（CI 真实执法点）：声明真源＝PR diff 新增行。
+
+    CI 的 PR 腿 changeset 守卫步以 ``git diff <base>...HEAD`` 落盘喂入
+    （接线锁 tests/test_caps_ci_wiring.py）；已提交的未声明变更（工作区
+    与 HEAD 同文，--changes 面恒零新增行）由此可判——VAL-CI-001 round-2
+    缺口的真实执法点。
+    """
+    caps = load_caps(root)
+    diff_text = read_pr_diff(diff_file)
+    added = _added_lines_from_pr_diff(diff_text)
+    changes = _read_changes_pr_diff(diff_text)
+    errs = validate_changeset(caps, changes, root=root, added_lines=added, inline_text=inline_text)
+    errs.extend(validate_caps(caps))
+    summary: dict[str, Any] = {
+        "mode": "pr-diff",
+        "changed": len(changes),
+        "added_lines": len(added),
+        "violations": len(errs),
+        "rules": sorted({e.split(":", 1)[0] for e in errs}),
+    }
+    return errs, summary
+
+
+def _read_changes_pr_diff(diff_text: str) -> list[tuple[str, str]]:
+    """git diff 原文 → (状态, 路径) 变更集条目（``+++ b/<path>`` 行取 head 面）。"""
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for m in re.finditer(r"^diff --git a/(\S+) b/(\S+)$", diff_text, re.M):
+        path = m.group(2)
+        if path not in seen:
+            seen.add(path)
+            out.append(("M", path))
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="caps-gate: foreman seat caps registry guard")
     p.add_argument("--probe-root", default=None, help="operate on this tree (tmp probe trees)")
     p.add_argument("--changes", default=None, help="changeset mode: file with git name-status lines")
+    p.add_argument("--pr-diff", default=None, help="PR changeset mode: git diff (base...HEAD) text; '-' = stdin")
     p.add_argument("--changes-text", default=None, help="inline changeset text (declaration scan)")
     p.add_argument("--json", action="store_true", help="machine-readable summary on stdout")
     args = p.parse_args(argv)
 
+    if args.changes is not None and args.pr_diff is not None:
+        p.error("--changes and --pr-diff are mutually exclusive")
+
     root = Path(args.probe_root).resolve() if args.probe_root else Path.cwd()
     try:
-        if args.changes is not None:
+        if args.pr_diff is not None:
+            errs, summary = run_pr_diff(root, args.pr_diff, args.changes_text or "")
+        elif args.changes is not None:
             errs, summary = run_changes(root, args.changes, args.changes_text or "")
         elif args.probe_root:
             errs, summary = run_probe(root)

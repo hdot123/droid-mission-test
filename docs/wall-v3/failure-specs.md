@@ -38,15 +38,15 @@
 
 ## §1 工人席（worker；镜像 worker2 `team.yml:2708`）
 
-门清单：seat-gates §2.2。预算锚：账面 `scripts/team/foreman_run_lib.py:56-57`（900，不接线）；裸跑硬编码（原 `team.yml:599`，F3 废止后经包装器 `:605`；worker2 原 `:2784`→`:2801`）。
+门清单：seat-gates §2.2。预算锚：账面 `scripts/team/foreman_run_lib.py:56-57`（900，不接线）；裸跑硬编码（原 `team.yml:599`——历史锚；F3 废止后经包装器 `:605`；worker2 原 `:2784`→`:2801`）。
 
 | 字段 | 内容 |
 |---|---|
-| **怎么死** | 三类死法：**A. 墙杀**——GNU timeout 900s 外墙 TERM→KILL（`:599`；exit 124= TERM 杀、137=SIGKILL 杀，机器杀印）；45B 实证过「超时不执法」形态：孤儿子进程持管道使 step 活到 25m job 墙（名义 900s 实测墙钟 1800s，锚件 2 §10-②）。**B. 落盘未遂**——会话死（墙杀或自崩）于写 evidence 件之前，已全绿工作因缺件面临作废（58-D 主型：`docs/第58轮-死亡账分型登记-58D归第1类.md:21-22`——hslconv 死于 900s 墙前未写 evidence 件，两个膨胀回合占会话 64.41%）。**C. 自崩**——droid 非零退出（exit 1 族）无 completion 事件（`scripts/team/write_worker_delta.py:42` SELF_EXIT_CODES=(0,1) 的排除面）。 |
+| **怎么死** | 三类死法：**A. 墙杀**——GNU timeout 900s 外墙 TERM→KILL（原裸跑行——历史锚 `:599`；exit 124= TERM 杀、137=SIGKILL 杀，机器杀印）；45B 实证过「超时不执法」形态：孤儿子进程持管道使 step 活到 25m job 墙（名义 900s 实测墙钟 1800s，锚件 2 §10-②）。**B. 落盘未遂**——会话死（墙杀或自崩）于写 evidence 件之前，已全绿工作因缺件面临作废（58-D 主型：`docs/第58轮-死亡账分型登记-58D归第1类.md:21-22`——hslconv 死于 900s 墙前未写 evidence 件，两个膨胀回合占会话 64.41%）。**C. 自崩**——droid 非零退出（exit 1 族）无 completion 事件（`scripts/team/write_worker_delta.py:42` SELF_EXIT_CODES=(0,1) 的排除面）。 |
 | **死了谁知道** | 全部死法都有机器信号面：`worker-delta.json` 三字段（session_outcome / droid_exit_code / stream_tail_marker，分类器 `scripts/team/write_worker_delta.py:45` classify_session_outcome，exit 124/137→wall_killed、interrupt 尾标→wall_killed、cancelled job→job_wall_cancelled、其余非零→按族分类）→ `team.yml:847` 上墙 → `team.yml:896` merge_worker_deltas 并集 → 墙 workers 切片三映射（`schemas/foreman-run.v1.schema.json:146-157`）。**矩阵面**：每 pid 一条，缺 delta=缺席事件（prep 门走既有缺件路径，seat-gates §2.3 events_consumed）。 |
 | **谁处置** | **A 类**（墙杀）：链不断——workers-wall-merge `always()` 接纳 cancelled（lint_workflow_wall_exits 执法面，锚件 2 §12）；死因随墙流 prep/replan；重做面归 replan（plan-v2）。**B 类**（落盘未遂）：**根治第 1 层处置**——prep 补卷器机器补写缺失 evidence 件并标 salvaged_from_machine（`team.yml:1226-1234` 接线）；守卫四条件不满足=不补卷、pack 维持缺件（见判据）。**C 类**（自崩）：不补卷归责分支（补卷覆盖面≠归因覆盖面，§0.3）——死因进 delta，归责措辞由 `scripts/team/attribution_reason.py:75` neutral_attribution 分支渲染。 |
 | **机器判据** | ①墙杀判定：`droid_exit_code ∈ {124, 137}` 或 stream 尾=interrupt marker（`write_worker_delta.py:63-75` 分支）→ `session_outcome=wall_killed`。②自崩判定：`droid_exit_code ∉ {0,1,124,137} 且 >0 且 stream 无 completion 事件`（`write_worker_delta.py:79-86`）。③补卷守卫**四条件 ALL-of**（`scripts/team/worker_salvage.py:13` docstring 机器判定 fail-closed）：merged true ＋ F-1 clean ＋ prep 复跑 checks 全绿且 checks-failed.marker **按内容判红** ＋ 会话异常终止（wall_killed／非零 droid 退出码／真 stream_tail_marker 任一）。④取消链保护：job cancelled 时 verify marker 不翻转 result（BLK-2，`write_worker_delta.py` docstring :16-19）。⑤**缺席即事件**：窗口（budgets.droid_wall_sec）截止时 delta 缺席 → prep 门按缺件路径＋缺席告警（§0.5 判据形态）。 |
-| **缺口** | 现状定级：**部分**——判据①②③④已在树（根治 1+2+4 交付），但执法通道缺角：工人会话**裸跑**（`:599`/`:2784`，budgets lint 豁免分支 `scripts/team/lint_workflow_budgets.py:43-51`）→ 900s 执法与会话同体（超时不执法的 A 类变体无体外执法）；verify 步 subprocess 无超时（锚件 2 §2）。**v3.0 收口**（承接 seat-gates §4）：工人席收进包装器（预算从门清单读、哨兵→SIGTERM 组→宽限→SIGKILL 组体外执法、豁免分支废止）——对应必死样本 SL-3 恒挂桩（acceptance-line-map §2.2）。第 3 层回合熔断**不可施工**（§0.4 口径引用），第 1 类死法的 v3.0 处置上限=会话级体外终止＋补卷回收。 |
+| **缺口** | 现状定级：**部分**——判据①②③④已在树（根治 1+2+4 交付），但执法通道缺角：工人会话**裸跑**（历史锚 `:599`/`:2784`——F3 前形态，budgets lint 豁免分支 `scripts/team/lint_workflow_budgets.py:43-51`）→ 900s 执法与会话同体（超时不执法的 A 类变体无体外执法）；verify 步 subprocess 无超时（锚件 2 §2）。**v3.0 收口**（承接 seat-gates §4）：工人席收进包装器（预算从门清单读、哨兵→SIGTERM 组→宽限→SIGKILL 组体外执法、豁免分支废止）——对应必死样本 SL-3 恒挂桩（acceptance-line-map §2.2）。第 3 层回合熔断**不可施工**（§0.4 口径引用），第 1 类死法的 v3.0 处置上限=会话级体外终止＋补卷回收。 |
 
 ---
 
@@ -72,7 +72,7 @@
 |---|---|
 | **怎么死** | 四类：**A. 墙杀**——包装器 480s 墙杀会话（死亡账第 2 类主型：协议致延迟落盘——逐件落盘纪律排在全部推理之后，54A/C 实测 recorder 0 次/删失尾 265.69s 与 250.80s，`docs/V-3-closeout-收档报告.md:47-48`）。**B. 停滞**——请求级停滞（死亡账第 5 类，网关侧成因，`V-3-closeout-收档报告.md` §三 表行 5）占满墙。**C. 证据包破**——manifest sha 复验不齐（篡改嫌疑）或缺件。**D. 判定残缺**——会话死前 verdict-partial 未达 adopt 语义（封章缺席）。 |
 | **死了谁知道** | A 类：墙 budgets.session_outcome（FOREMAN_RUN_PATCH 面，`team.yml:1545` 接线）＋workflow job result。B 类：同 A（停滞以墙杀显形，无独立信号——诚实登记：停滞本身不可机内观测，归结构盲区 §8 第 4 条）。C 类：prep manifest sha 门（证据包下载步 fail-closed，锚件 2 §3 入口面）。D 类：D-2 封章面——sealed 粘性（`scripts/team/salvage_verdict.py:93-94`：sealed 后晚期写不得翻封）；封章缺席=round 重验纪律（adopt 面既有，:47 adoptable 语义行）。 |
-| **谁处置** | A 类：adopt 储备 120s（`foreman_run_lib.py:47` adopt_reserve_sec=120）承接会话尾段；封章在案的部分判定可采认（fail-closed pick 只采 sealed 齐覆盖件）。**墙杀回收与重验**：revalidate 变体（`team.yml:1790`，一次性哨兵 `:1806-1816` 区段「Refuse a second revalidate」步 fail-closed 拒二次——round-2 锚修正：原记 `:1784-1788` 为 job 头区段，非哨兵步）。**死亡账登记义务**（G-3 口径，`V-3-closeout-收档报告.md:44`）：每例 validator 预算杀必须记录「结论是否已形成 / recorder 调用数 / 删失尾秒数」——v3.0 落位=墙 validation 切片扩 recorder_call_count 字段（缺席即事件载体，§7 判据 2）。C 类：篡改嫌疑=conflicts[].kind=evidence_tampering（handoff-schemas §3 枚举）→fail 传播 replan。D 类：D-2 封章缺席→不采认→重验。 |
+| **谁处置** | A 类：adopt 储备 120s（`foreman_run_lib.py:47` adopt_reserve_sec=120）承接会话尾段；封章在案的部分判定可采认（fail-closed pick 只采 sealed 齐覆盖件）。**墙杀回收与重验**：revalidate 变体（`team.yml:1790`，一次性哨兵步 `:1817`「Refuse a second revalidate」fail-closed 拒二次——round-5 实读再裁决：哨兵是单步（round-2 记 `:1806-1816` 为区段，实读为 job 头 env 区段非哨兵））。**死亡账登记义务**（G-3 口径，`V-3-closeout-收档报告.md:44`）：每例 validator 预算杀必须记录「结论是否已形成 / recorder 调用数 / 删失尾秒数」——v3.0 落位=墙 validation 切片扩 recorder_call_count 字段（缺席即事件载体，§7 判据 2）。C 类：篡改嫌疑=conflicts[].kind=evidence_tampering（handoff-schemas §3 枚举）→fail 传播 replan。D 类：D-2 封章缺席→不采认→重验。 |
 | **机器判据** | ①墙杀判定：同 §1 判据①形态（包装器墙 patch 三字段）。②判定残缺判定：verdict-partial 的 final=true 且覆盖 judgeable 集=adoptable（`salvage_verdict.py:47` 语义行、`:30` 定义）；任一不满足=不采认。③**缺席即事件**：verdict 窗口（budgets.droid_wall_sec＋adopt_reserve_sec）截止时 sealed partial 缺席 → 告警事件＋round 重验（§0.5；现状封章语义的常载化——`salvage_verdict.py:45` D-2 seal 语义行，非 final 的 partial 不满足 adoptable 判据即触发重验路径）。④红章判死：checks-exit.json 任一非零 exit 或 marker 按内容红 → verdict 必 fail（`scripts/team/validator_prompt_template.py:97` HARD RULE 机器面——由 v2 schema cause=checks_red＋evidence_refs 承载，handoff-schemas §3）。⑤采认 fail-closed：墙无 validation 切片=pick 拒（`team.yml:4442`）。 |
 | **缺口** | 现状定级：**部分**——①②④⑤在树；③缺席报警无 per-run 载体（recorder 服从率 0/4 的生产首验无报警，`V-3-closeout-收档报告.md:11`——59 轮四问题④的验收席面）；死亡账 G-3 登记维度（recorder 调用数/删失尾）无墙字段。**v3.0 收口**：recorder_call_count 入墙切片＋缺席告警（§7 recorder 席判据 2 同源）；对应必死样本 SL-2 伪造叙事桩＋SL-8a 缺席报警（acceptance-line-map §2.2/§2.8）。 |
 
@@ -108,11 +108,11 @@
 
 ## §6 装配席（assemble）
 
-门清单：seat-gates §2.6。纯脚本席；PAT 单点 `team.yml:4453`（调用 `:4441`）；墙权威 pick `:4420`；chain_facts 收口 `:4636`；板面权威声明行 `:4599`。
+门清单：seat-gates §2.6。纯脚本席；PAT 单点 `team.yml:4453`（调用 `:4463`）；墙权威 pick `:4442`；chain_facts 收口 `:4658`；板面权威声明行 `:4621`。
 
 | 字段 | 内容 |
 |---|---|
-| **怎么死** | 四类：**A. pick 拒**——墙无 validation 切片/切片不可采认，fail-closed pick 拒（`:4420`）。**B. 板面写失败**——PAT 写板 API 失败（限流/权限/网络）。**C. 翻板**——写板终态后被图外自动化翻回（Item closed 内建自动化，翻板演员 `github-project-automation`，三单实测 `docs/板面关单翻板-最小操作指引.md:12-14`；repo 侧不可拦截，专档结论 `:24`）。**D. 收口残缺**——final_status_card patch 缺席/chain_facts 不完整。 |
+| **怎么死** | 四类：**A. pick 拒**——墙无 validation 切片/切片不可采认，fail-closed pick 拒（`:4442`）。**B. 板面写失败**——PAT 写板 API 失败（限流/权限/网络）。**C. 翻板**——写板终态后被图外自动化翻回（Item closed 内建自动化，翻板演员 `github-project-automation`，三单实测 `docs/板面关单翻板-最小操作指引.md:12-14`；repo 侧不可拦截，专档结论 `:24`）。**D. 收口残缺**——final_status_card patch 缺席/chain_facts 不完整。 |
 | **死了谁知道** | A 类：pick 退出码→job result→链终态。B 类：project_state_write 退出码＋`closeout.project_state_written` 布尔（`schemas/foreman-run.v1.schema.json:214`，closeout_slice 面 `:210`）。C 类：现状**图外无信号**——翻板发生在 run 结束后，repo 侧零写入点可拦（专档 :20/:24）；v3.0 信号=board_drift 对账事件（F3 §2.1 图内再同步：漂移对账步记 board_drift＋重写板＋仍漂移则硬评论报警）。D 类：foreman lint 执法面——assemble 收口必须 `--wall-patch final_status_card`（锚件 2 §12 lint 表）。 |
 | **谁处置** | A 类：fail-closed 报 failure（不写板不报 pass——**不冒充**）。B 类：重试面现状无（诚实登记）；v3.0 随 board_drift 对账步承载一次重写。**C 类**：**板侧禁绝主责在大哥**（Disable 内建规则或改终态选项，专档 :26-:32 操作指引；「保留原样」不在可行集）＋图内防复发=装配席对账（F3 §2.1 三步：board_drift 记账→PAT 单点重写→硬评论报警；env-check 探测项 WARN 人工巡检）。**诚实边界**：关单发生在 run 结束后时，图内机制是发现与纠正、不是阻断——图内无兜底（硬规则⑩）。D 类：lint 红→CI 拒合。**human_stop 消费缺口**：human_stop 已上墙（schema `:33`）且机器面有消费（validation 判定 `foreman_run_lib.py:240`：adoption_status=failed 须 human_stop 或 run_must_fail 兜底；replan 重试面 `adopt_verdict.py:580-583`：非 revalidate 形态打 human_stop 标志、重试 job 消费之）——**真实缺口＝assemble 收口分支的提前停消费缺席**（锚件 2 §6/§9 风险 13），v3.0 补该分支的消费门（seat-gates §2.6 probes）。 |
 | **机器判据** | ①pick 判定：墙 validation 切片缺席或不齐 → pick 退出码 1（fail-closed）。②写板判定：`project_state_written=true` 且 enum 终态合法（closeout_slice 字段，`:210-215` 区段）。③**翻板对账判定**：PAT 读板回查——「工单关闭且 Status≠assemble 写入终态」→ board_drift 事件（判据输入=板面读＋墙 closeout 切片，两机器载体比对）。④收口判定：foreman lint 静态断言（收口步带 --wall-patch final_status_card）。⑤**缺席即事件**：assemble 窗口内 final_status_card patch 缺席 → 告警（§0.5）。⑥human_stop 判定：墙 `human_stop=true`（`:33`）→ assemble 消费分支必须提前停（v3.0 探针钉住消费分支存在性）。 |
@@ -171,7 +171,7 @@
 | `team.yml:2416` | `run_droid_session.py`（replan 包装） | 转引 |
 | `team.yml:2431` | 落单步机器校验区段起 | 转引 handoff-schemas 附表 |
 | `team.yml:2708` | `worker2:`（job 头） | 转引 |
-| `team.yml:2801` | `run_droid_session.py`（worker2 包装调用；原裸跑 :2784 已废止） | 转引 |
+| `team.yml:2801` | `run_droid_session.py`（worker2 包装调用；原裸跑 :2784——历史锚——已废止） | 转引 |
 | `team.yml:3640` | `validate2:`（job 头） | 转引 |
 | `team.yml:4032` | `revalidate2:`（job 头） | 转引 |
 | `team.yml:4442` | `pick_verdict_from_wall` | 转引 |

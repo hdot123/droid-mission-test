@@ -147,7 +147,7 @@ probe_notes = "lead 现状经包装器（team.yml:203-204）——预算/接线�
 [seat.worker]
 entry = [
     ".github/workflows/team.yml:503（worker job；needs.lead.outputs.processes 矩阵，每卡一会话）",
-    "scripts/team/run_droid_session.py --role worker（目标态唯一会话入口；原裸跑 team.yml:599 已于 §4 废止，现行包装器调用 :605）",
+    "scripts/team/run_droid_session.py --role worker（目标态唯一会话入口；原裸跑 team.yml:599（历史锚，F3 前树）已于 §4 废止，现行包装器调用 :605）",
 ]
 api = [
     "scripts/team.worker_prompt_template（prompt 单源）",
@@ -248,7 +248,7 @@ probe_notes = "prep 是补卷器（根治第 1 层）与 evidence manifest 防�
 # foreman-caps.v1.toml —— [seat.validator]
 [seat.validator]
 entry = [
-    ".github/workflows/team.yml:1393（validate job；needs.prep.result=='success'；revalidate 变体 :1779 哨兵 fail-closed 拒二次）",
+    ".github/workflows/team.yml:1393（validate job；needs.prep.result=='success'；revalidate 变体 :1817 哨兵 fail-closed 拒二次）",
     "scripts/team/run_droid_session.py --role validator（team.yml:1535-1545）",
 ]
 api = [
@@ -368,26 +368,26 @@ entry = [
 ]
 api = [
     "scripts/team.pick_verdict_from_wall（墙权威 pick，fail-closed，team.yml:4442）",
-    "scripts/team.project_state_write（板面写，PAT，:4441）",
-    "scripts/team.assemble_chain_facts（chain_facts 收口，:4636）",
+    "scripts/team.project_state_write（板面写，PAT，:4463）",
+    "scripts/team.assemble_chain_facts（chain_facts 收口，:4658）",
 ]
 guard_test = ["tests/test_assemble_*.py（在树族）", "tests/test_foreman_caps_contract.py（目标态新增）"]
 events_consumed = { wall_outputs = ["validation 切片", "closeout 输入", "human_stop（schema :33）"] }
 events_produced = { wall_patch = ["final_status_card（post_comment_hard --wall-patch）", "chain_facts"], issues = ["最终状态卡评论", "子单/计划单关闭"], projects = ["Projects #33 Status 写（PAT 单点）"], pr = ["PR create（pass 时）"] }
 artifacts = [
     { name = "board-state", op = "projects-write", path = "Projects #33 Status 字段（project_state_write.py，PAT 单点 team.yml:4453）", consumers = ["human"], note = "全链唯一板面写点；终态一致性机制归主设计稿 §图外件（Item closed 翻板，F3）" },
-    { name = "final-pr", op = "git-push", path = "PR create（github.token，:4448）", consumers = ["human"] },
+    { name = "final-pr", op = "git-push", path = "PR create（github.token，:4529）", consumers = ["human"] },
     { name = "final-status-card", op = "issue-comment", path = "母单评论", consumers = ["human"] },
 ]
 state_reads = ["team/foreman-run.json（墙，pick 权威源）"]
-local_uses = ["git（PR 面）", "gh（issue close/comment，:4659）"]
+local_uses = ["git（PR 面）", "gh（issue close/comment，:4658）"]
 probes = "原子 probe 逐条登记（round-3 拆原子，一子句一 probe 一载体）：①droid 会话禁入探针：assemble 出现 droid 会话=unregistered-tool-call 必红；②板面写单点性探针：板面写非 project_state_write 单点=token-scope-violation 必红（必死样本=SL-14，acceptance-line-map §2.13——覆盖非 project_state_write 写路径注入：gh project 直写/其他 automation 通道）；③human_stop 消费探针：human_stop 在墙（schema :33）而 assemble 收口分支未走提前停路径、照常 pick/写板->red（现状缺口：human_stop 已上墙且机器面有消费（墙 W6 判定 foreman_run_lib.py:240、replan 重试面 adopt_verdict.py:580-583），但 assemble 收口分支的提前停消费缺席——锚件 2 §6/§9 风险 13 现状句按此精化——本探针即补齐该缺口；必死样本=SL-13d，acceptance-line-map §2.13）。SL-13d 会话注入子面（droid 会话禁入的收口步桩化形态）：acceptance-line-map §2.13 SL-13d 的注入步将 fake-droid 桩以 assemble 收口步会话形态注入（桩走 droid exec 调用面冒充收口执行体），断言未消费 human_stop 的收口路径被禁入探针点名红＋消费正对照零板面写——会话注入设计锚 round-2 版 seat-gates probes 子句（git show 888fca0:docs/wall-v3/seat-gates.md :369 原文——888fca0 时该子句在 :369，round-4 验证登记）与 acceptance-line-map §2.13 注入行"
 callers = { internal = ["无下游席（链尾）"], external = ["human（状态卡/板面消费者）"], workflow = [".github/workflows/team.yml:4411"] }
 
 [seat.assemble.authorization]
 governance_face = "受保护路径面＋板面终态一致性义务（关单翻板面归 F3 清零，repo 侧配合板侧 Disable/终态选项改造）"
 audit_face = "caps-gate 审计＋PAT 时间线审计（第 50 轮口径，docs/W-14-写板活验通过判据-修订.md）"
-token_scope = "PROJECTS_STATE_PAT（全链唯一使用点，team.yml:4453，板面专用）＋GH_TOKEN=github.token（:4448/:4659，PR/issue 面）——两令牌按写目标分面，禁混用（现状已分离，v3.0 登记并执法）"
+token_scope = "PROJECTS_STATE_PAT（全链唯一使用点，team.yml:4453，板面专用）＋GH_TOKEN=github.token（:4453/:4658，PR/issue 面）——两令牌按写目标分面，禁混用（现状已分离，v3.0 登记并执法）"
 
 [seat.assemble.budgets]
 job_timeout_min = 10
@@ -496,7 +496,7 @@ M-CAP 门清单段：`docs/specs/module-capabilities.toml:574`（`[module.M-CAP]
 | 席 | 现状（锚件 2 锚） | 判定 | 说明 |
 |---|---|---|---|
 | lead | `team.yml:52`，包装器入口 `:203-204` | 同构收编 | 双入口（job＋包装器）登记，与 M-CAP 双形态 entry 同构 |
-| worker | `team.yml:503`；会话裸跑 `:599` | 缺门补齐 | 现状会话入口不合规（裸跑）——补齐方案=§4 包装器收进，`run_droid_session.py --role worker` 成为唯一会话入口 |
+| worker | `team.yml:503`；会话裸跑 `:599`（历史锚——设计稿时点现状，F3 后废止，现包装器调用 `:605`） | 缺门补齐 | 现状会话入口不合规（裸跑）——补齐方案=§4 包装器收进，`run_droid_session.py --role worker` 成为唯一会话入口 |
 | prep | `team.yml:947` 纯脚本 | 同构收编 | 纯脚本 job 即 entry |
 | validator | `team.yml:1393`＋`:1534-1535` 包装 | 同构收编 | — |
 | replan | `team.yml:2152`＋`:2405-2406` 包装 | 同构收编 | — |
@@ -534,7 +534,7 @@ M-CAP 门清单段：`docs/specs/module-capabilities.toml:574`（`[module.M-CAP]
 | lead | 墙 patch＋计划单/子单/派单评论（`:439-443`）＋**I8-B 假 PAT 活验评论分支（`:419`/`:429-431`）** | 多出呈裁 | 职能产出收编；I8-B 活验夹具不是领班职能，是内嵌生产 workflow 的活验件——**默认删**（夹具仓化归 F3），若保留须单独呈裁（呈裁点：活验件与生产 workflow 的物理隔离方案） |
 | worker | handoff 评论＋delta 上墙＋分支 push | 多出呈裁 | 职能产出收编；handoff 评论走母单＋子单双通道，双通道是否保留须呈裁（呈裁点：评论冗余面） |
 | prep | 备料报告评论＋候选分支 | 同构收编 | — |
-| validator | 墙 validation 切片（adopt `:1721`） | 同构收编 | — |
+| validator | 墙 validation 切片（adopt `:1732`） | 同构收编 | — |
 | replan | v2 子单＋旧单关闭＋通知评论 | 多出呈裁 | 职能产出收编；「旧子单关闭（not planned）」的关单权保留须呈裁（呈裁点：关单权与计划单权威面） |
 | assemble | 状态卡评论＋子单/计划单关闭＋PR＋板面写 | 多出呈裁 | 全链最强写面（锚件 2 §6）逐门登记，PR create 权与关单权保留须呈裁（呈裁点：链尾写面集权） |
 | recorder | verdict-partial 增量＋adopt 采认 | 同构收编 | — |
@@ -659,7 +659,7 @@ M-CAP 门清单段：`docs/specs/module-capabilities.toml:574`（`[module.M-CAP]
 
 ### 4.1 废止对象（现状）
 
-裸跑形态：`timeout --signal=TERM --kill-after=30s 900s ~/.local/bin/droid exec --auto high …`（原一轮 `team.yml:599`；worker2 原 `:2784`——均已废止，现行包装器调用 `:605`/`:2801`）。三点不合规：
+裸跑形态：`timeout --signal=TERM --kill-after=30s 900s ~/.local/bin/droid exec --auto high …`（原一轮 `team.yml:599`；worker2 原 `:2784`——均历史锚，已废止，现行包装器调用 `:605`/`:2801`）。三点不合规：
 
 1. **不经包装器**：run_droid_session.py 的墙预算/心跳/patch 面对工人席不存在；budgets lint 明文豁免该形态（`lint_workflow_budgets.py:16-18` BARE_DROID 正则＋`:43-51` worker/900s 豁免分支）。
 2. **900s 硬编码在 workflow 文本**：墙上账面预算（foreman_run_lib.py:56-57 区段）不被执行路径读取——预算是账面非执法。
@@ -700,7 +700,7 @@ worker job（team.yml worker 步改造）
 
 ### 4.4 worker2 同构适用
 
-worker2（`team.yml:2708`；裸跑 `:2784`）按本节同构收进；分支后缀 `-r2`、delta 上墙 `:3017` 等差异点不变。
+worker2（`team.yml:2708`；裸跑 `:2784`——历史锚，设计稿时点现状——）按本节同构收进；分支后缀 `-r2`、delta 上墙 `:3017` 等差异点不变。
 
 ---
 
@@ -729,7 +729,7 @@ worker2（`team.yml:2708`；裸跑 `:2784`）按本节同构收进；分支后�
 | `team.yml:419` | `ghp_i8livefixture`（I8-B 假 PAT 夹具默认值；值本体不转录） |
 | `team.yml:429` | `I8] API墙活验 B`（标题命中行） |
 | `team.yml:503` | `worker:`（job 头） |
-| `team.yml:605` | `run_droid_session.py`（worker 包装调用；原裸跑 :599 已废止） |
+| `team.yml:605` | `run_droid_session.py`（worker 包装调用；原裸跑 :599——历史锚——已废止） |
 | `team.yml:741` | `reset --soft` |
 | `team.yml:847` | `write_worker_delta` |
 | `team.yml:862` | `workers-wall-merge:`（job 头） |
@@ -750,7 +750,7 @@ worker2（`team.yml:2708`；裸跑 `:2784`）按本节同构收进；分支后�
 | `team.yml:2416` | `run_droid_session.py`（replan 包装） |
 | `team.yml:2434` | `GH_TOKEN`（落单步） |
 | `team.yml:2708` | `worker2:`（job 头） |
-| `team.yml:2801` | `run_droid_session.py`（worker2 包装调用；原裸跑 :2784 已废止） |
+| `team.yml:2801` | `run_droid_session.py`（worker2 包装调用；原裸跑 :2784——历史锚——已废止） |
 | `team.yml:3129` | `prep2:`（job 头） |
 | `team.yml:3640` | `validate2:`（job 头） |
 | `team.yml:3970` | `run_adopt_step`（validate2 flips 面） |

@@ -37,7 +37,7 @@ CI_OK_JOB = "ci-ok"
 CAPS_GUARD_SCRIPT = "scripts/team/check_seat_caps.py"
 # 全树模式调用形态（恒跑步——push 腿与 PR 腿同一执行面，不依赖事件语境）。
 CAPS_GUARD_INVOCATION = f"python3 {CAPS_GUARD_SCRIPT}"
-# 骨架测试面（F2-F6 产物＋F1 三值一致契约；增删测试文件必须同批改这里与 workflow）。
+# 骨架测试面（F2-F6 产物＋F1 三值一致契约＋R5 锚回归锁；增删测试文件必须同批改这里与 workflow）。
 SKELETON_TEST_FILES = (
     "tests/test_seat_caps_contract.py",
     "tests/test_wall_v3_budget_keys.py",
@@ -45,10 +45,14 @@ SKELETON_TEST_FILES = (
     "tests/test_session_supervisor.py",
     "tests/test_wall_v3_must_die.py",
     "tests/test_caps_ci_wiring.py",
+    "tests/test_team_yml_anchor_lock.py",
 )
 # 变更集声明标记（与守卫 WALL_REGISTRY_CHANGE_DECLARATION 同字面；
 # 变更集判词只认「# wall-registry-change: true」注释行形态）。
 DECLARATION_MARKER = "wall-registry-change: true"
+# PR 腿 changeset 守卫步的门形态（照引擎 PR-only 步同款——本步的门就是
+# 事件语境本身，push 腿无 changeset 可言）。
+PR_ONLY_GATE = "github.event_name == 'pull_request'"
 # 延迟出数链（wall-v3 VAL-MDIE-002 CI 面）：旗标名／登记路径／artifact 步。
 # 旗标语义登记面＝tests/test_wall_v3_must_die.py（WALL_V3_LATENCY_WRITE=1
 # 时 payload 落 LATENCY_FIXTURE 已知路径，无 -s 形态）；本锁只锁 CI 侧两环
@@ -118,9 +122,18 @@ def _steps(job: str) -> list[dict[str, str]]:
                 value = _unquote(step_match.group(2).strip())
                 if key in ("name", "run", "if", "uses", "continue-on-error") and key not in step:
                     if value in (">-", ">", "|", "|-") :
-                        # 折叠/字面指示符＝值在续行——捕首个续行（块式可见面）。
-                        nxt = lines[i + 1] if i + 1 < len(lines) else ""
-                        step[key] = nxt.strip() if nxt.startswith("          ") else value
+                        # 折叠/字面指示符＝值在续行——块式 run 体（``run: |``）
+                        # 全体续行按行拼接（换行归空格），旗标/掩蔽面在多行
+                        # run 体任何一行都可见（PR changeset 步的 run 是
+                        # 多行 shell 块——单行捕获会让 --pr-diff 调用面
+                        # 结构性不可见，round-5 收口）。
+                        body: list[str] = []
+                        for nxt in lines[i + 1 :]:
+                            if nxt.startswith("          "):
+                                body.append(nxt.strip())
+                            elif nxt.strip():
+                                break
+                        step[key] = " ".join(body) if body else value
                     else:
                         step[key] = value
                 continue
@@ -152,6 +165,20 @@ def _caps_guard_steps() -> list[dict[str, str]]:
     return [s for s in _steps(GUARDS_JOB) if CAPS_GUARD_SCRIPT in str(s.get("run") or "")]
 
 
+def _caps_changeset_steps() -> list[dict[str, str]]:
+    return [
+        s for s in _caps_guard_steps()
+        if "--pr-diff" in str(s.get("run") or "")
+    ]
+
+
+def _caps_full_tree_steps() -> list[dict[str, str]]:
+    return [
+        s for s in _caps_guard_steps()
+        if "--pr-diff" not in str(s.get("run") or "") and "--changes" not in str(s.get("run") or "")
+    ]
+
+
 def _pytest_step(steps: list[dict[str, str]]) -> dict[str, str]:
     for step in steps:
         run = str(step.get("run") or "")
@@ -165,23 +192,68 @@ def _artifact_steps(steps: list[dict[str, str]]) -> list[dict[str, str]]:
 
 
 def test_caps_guard_step_wired_exactly_once_and_full_tree() -> None:
-    """守卫位内恰一步调用 caps-gate，且是全树模式（两腿同一执行面）。"""
-    matches = _caps_guard_steps()
-    assert len(matches) == 1, f"caps-gate 守卫调用应恰有 1 处（found {len(matches)}）"
+    """push 腿兜底：守卫位内恰一步全树模式 caps-gate 调用。
+
+    全树步零模式旗标（--probe-root/--changes/--pr-diff 全缺席）；声明判词
+    不在全树执法（VAL-CI-001 round-2 语义修正），PR 变更集由 changeset 步
+    承接（test_caps_changeset_step_wired_pr_only）。
+    """
+    matches = _caps_full_tree_steps()
+    assert len(matches) == 1, f"全树模式 caps-gate 调用应恰有 1 处（found {len(matches)}）"
     run = " ".join(str(matches[0]["run"]).split())
     assert run == CAPS_GUARD_INVOCATION, f"调用形态漂移：{run!r}"
-    assert "--probe-root" not in run and "--changes" not in run, (
-        "CI 恒跑步必须是全树模式（tmp 探针树/变更集形态只属测试面）"
-    )
+    for mode_flag in ("--probe-root", "--changes", "--pr-diff"):
+        assert mode_flag not in run, f"全树兜底步不得携带模式旗标 {mode_flag}"
+
+
+def test_caps_changeset_step_wired_pr_only() -> None:
+    """PR 腿恰一步变更集守卫（VAL-CI-001 round-2 收口，形制照引擎 U-3）。
+
+    锁定四处语义：
+    - 恰一步调用 --pr-diff（与全树步分工：full-tree 恰 1＋pr-diff 恰 1）；
+    - step 级 PR-only 条件门（push 腿无 changeset，事件语境缺失即空 diff 面；
+      skip 软出口豁免——本步的门就是事件语境本身）；
+    - PR diff base...HEAD 落盘 RUNNER_TEMP 后喂守卫（base ref 不可解析回退
+      事件 base sha，三点 merge-base 语义不变）；
+    - 声明通道在场：PR body 检测声明字样 → diff 前置声明注释行（body 先取
+      值再匹配，不走管道 grep）；零 continue-on-error。
+    """
+    matches = _caps_changeset_steps()
+    assert len(matches) == 1, f"变更集守卫调用应恰有 1 处（found {len(matches)}）"
+    step = matches[0]
+    run = " ".join(str(step.get("run") or "").split())
+    step_if = " ".join(str(step.get("if") or "").split())
+    assert step_if == PR_ONLY_GATE, f"changeset 守卫步必须 PR-only：{step_if!r}"
+    assert not step.get("continue-on-error"), "changeset 守卫步不得 continue-on-error"
+    assert "--pr-diff" in run, "变更集守卫必须走 --pr-diff（PR diff 新增行真源）"
+    assert 'git diff "origin/${{ github.base_ref }}...HEAD"' in run, f"三点 merge-base diff 漂移：{run!r}"
+    assert "git diff" in run and "...HEAD" in run, "必须 base...HEAD 形态"
+    assert "RUNNER_TEMP" in run, "diff 必须落盘 RUNNER_TEMP（多行载荷不过 argv）"
+    assert "gh pr view" in run, "声明通道缺席：PR body 检测必须在场"
+    assert f'== *"{DECLARATION_MARKER}"*' in run, "PR body 声明字样检测漂移"
+    assert "--jq '.body'" in run, "PR body 必须先取值再匹配（pipefail SIGPIPE 面）"
+    assert not re.search(r"gh pr view.*\|\s*grep", run), "声明检测不得走管道 grep"
 
 
 def test_caps_guard_step_unconditional() -> None:
-    """守卫步零条件门、零 continue-on-error——push 腿与 PR 腿恒执行，红即红。"""
-    step = _caps_guard_steps()[0]
-    assert "if" not in step, "caps-gate 守卫步不得携带 step 级条件门（skip 软出口）"
-    assert not step.get("continue-on-error"), "caps-gate 守卫步不得 continue-on-error"
+    """守卫步零 continue-on-error、零掩蔽退出码（全树兜底步＋PR 变更集步同面）。
+
+    变更集步的 PR-only if 是其事件语境门本身，不在掩蔽面内（engine U-3
+    同款豁免）；除此之外两守卫步零 step 级 if——红即红，无 skip 软出口。
+    """
+    full_tree = _caps_full_tree_steps()
+    assert len(full_tree) == 1
+    step = full_tree[0]
+    assert "if" not in step, "全树兜底步不得携带 step 级条件门（skip 软出口）"
+    assert not step.get("continue-on-error"), "全树兜底步不得 continue-on-error"
     run = str(step.get("run") or "")
     assert not re.search(r"\|\|\s*true\b", run), "守卫步不得掩蔽退出码（|| true 软出口）"
+    cs = _caps_changeset_steps()
+    assert len(cs) == 1
+    assert not cs[0].get("continue-on-error"), "changeset 守卫步不得 continue-on-error"
+    assert not re.search(r"\|\|\s*true\b", str(cs[0].get("run") or "")), (
+        "changeset 守卫步不得掩蔽退出码（|| true 软出口）"
+    )
 
 
 def test_job_free_of_error_masking() -> None:
@@ -344,6 +416,40 @@ class TestWiringLockMutationControls:
         assert anchor, "pull_request trigger block not found"
         return text[:anchor.end()] + "    paths-ignore:\n      - '**'\n" + text[anchor.end():]
 
+    @staticmethod
+    def _text_without_changeset_step() -> str:
+        """删 PR 腿 changeset 守卫步变异（含前导注释块）——接线退化负对照。"""
+        text = _ci_text()
+        m = re.search(
+            r"^      # Caps-gate PR 变更集守卫（VAL-CI-001 round-2 收口，PR only）：PR diff\n"
+            r"(?:^      # .*\n)*?"
+            r"^      - name: Caps-gate changeset guard \(PR only\)\n"
+            r"(?:(?!^      - )(?!^jobs:).)*\n?",
+            text, re.M | re.S,
+        )
+        assert m, "changeset step block not found in the real workflow"
+        return text[:m.start()] + text[m.end():]
+
+    @staticmethod
+    def _text_changeset_step_without_pr_gate() -> str:
+        """changeset 步剥 PR-only 条件门变异（门形态漂移负对照）。"""
+        text = _ci_text()
+        old = (
+            "      - name: Caps-gate changeset guard (PR only)\n"
+            "        if: github.event_name == 'pull_request'\n"
+            "        env:\n"
+        )
+        assert old in text, "changeset step gate shape not found"
+        return text.replace(old, "      - name: Caps-gate changeset guard (PR only)\n        env:\n")
+
+    @staticmethod
+    def _ci_text_changeset_step_downgraded() -> str:
+        """PR 腿 changeset 步的守卫调用退化为全树模式（--pr-diff 摘除）。"""
+        text = _ci_text()
+        needle = "python3 scripts/team/check_seat_caps.py --pr-diff \"$CHANGES_DIFF\""
+        assert needle in text, "pr-diff invocation not found in the real workflow"
+        return text.replace(needle, "python3 scripts/team/check_seat_caps.py")
+
     PYTEST_STEP_NAME = "Schema + contract pytest (foreman wall + wall-v3 skeleton face)"
     BUDGETS_LINT_STEP_NAME = "Workflow budget lint (batch-3)"
 
@@ -366,7 +472,11 @@ class TestWiringLockMutationControls:
         )
         assert text != _ci_text(), "mutation must apply to the real workflow shape"
         steps = self._steps_on_text(text, tmp_path, monkeypatch)
-        guard = [s for s in steps if CAPS_GUARD_SCRIPT in str(s.get("run") or "")]
+        guard = [
+            s for s in steps
+            if CAPS_GUARD_SCRIPT in str(s.get("run") or "")
+            and "--pr-diff" not in str(s.get("run") or "")
+        ]
         assert len(guard) == 1
         assert guard[0].get("continue-on-error") == "true", (
             "wiring-lock reader must surface step-level continue-on-error "
@@ -383,7 +493,11 @@ class TestWiringLockMutationControls:
         )
         assert text != _ci_text()
         steps = self._steps_on_text(text, tmp_path, monkeypatch)
-        guard = [s for s in steps if CAPS_GUARD_SCRIPT in str(s.get("run") or "")]
+        guard = [
+            s for s in steps
+            if CAPS_GUARD_SCRIPT in str(s.get("run") or "")
+            and "--pr-diff" not in str(s.get("run") or "")
+        ]
         assert len(guard) == 1
         assert "if" in guard[0], "block-form step-level if must be visible to the lock"
         assert "push" in str(guard[0].get("if")), "block-form if body must be captured"
@@ -452,6 +566,42 @@ class TestWiringLockMutationControls:
         monkeypatch.setattr(mod, "CI_YML", probe, raising=False)
         with pytest.raises(AssertionError, match="paths-ignore"):
             TestWiringLockStructure().test_pr_trigger_has_no_paths_ignore()
+
+    def test_changeset_step_removed_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """删 PR 腿 changeset 守卫步 → PR 腿接线锁必红（VAL-CI-001 变异负对照）。"""
+        text = self._text_without_changeset_step()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        steps = self._steps_on_text(text, tmp_path, monkeypatch)
+        with pytest.raises(AssertionError, match="恰有 1 处"):
+            mod = sys.modules[__name__]
+            with monkeypatch.context() as m:
+                m.setattr(mod, "_steps", lambda job: steps, raising=False)
+                mod.test_caps_changeset_step_wired_pr_only()
+
+    def test_changeset_step_downgraded_to_full_tree_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """PR 腿 changeset 步退化为全树调用 → --pr-diff 接线锁必红（变异负对照）。"""
+        text = self._ci_text_changeset_step_downgraded()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        steps = self._steps_on_text(text, tmp_path, monkeypatch)
+        assert not [s for s in steps if "--pr-diff" in str(s.get("run") or "")], (
+            "mutation must actually strip the pr-diff invocation"
+        )
+        mod = sys.modules[__name__]
+        with monkeypatch.context() as m:
+            m.setattr(mod, "_steps", lambda job: steps, raising=False)
+            with pytest.raises(AssertionError, match="恰有 1 处"):
+                mod.test_caps_changeset_step_wired_pr_only()
+
+    def test_changeset_step_gate_removed_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """changeset 步剥 PR-only 门 → 门形态锁必红（事件语境门漂移负对照）。"""
+        text = self._text_changeset_step_without_pr_gate()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        steps = self._steps_on_text(text, tmp_path, monkeypatch)
+        mod = sys.modules[__name__]
+        with monkeypatch.context() as m:
+            m.setattr(mod, "_steps", lambda job: steps, raising=False)
+            with pytest.raises(AssertionError, match="PR-only"):
+                mod.test_caps_changeset_step_wired_pr_only()
 
 
 def test_workflow_carries_registry_change_declaration() -> None:
