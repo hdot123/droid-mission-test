@@ -1,0 +1,57 @@
+{
+  "schema_version": "wall-v3-latency.v1",
+  "profile": {
+    "deadline_sec": 0.15,
+    "grace_sec": 0,
+    "confirm_slices": 20,
+    "confirm_slice_sec": 0.05,
+    "bound_synthesis": "grace_sec + confirm_slices*confirm_slice_sec + slack_sec",
+    "slack_sec": 5.0
+  },
+  "samples": [
+    {
+      "sample": 0,
+      "t0_fired_at": 1795933090.666174,
+      "t1_sentinel_at": 1795933090.6667058,
+      "t2_dead_at": 1795933090.721815,
+      "L_sentinel_sec": 0.000532,
+      "L_total_sec": 0.055641
+    },
+    {
+      "sample": 1,
+      "t0_fired_at": 1795933090.935733,
+      "t1_sentinel_at": 1795933090.93621,
+      "t2_dead_at": 1795933090.9872808,
+      "L_sentinel_sec": 0.000477,
+      "L_total_sec": 0.051548
+    },
+    {
+      "sample": 2,
+      "t0_fired_at": 1795933091.200903,
+      "t1_sentinel_at": 1795933091.2022872,
+      "t2_dead_at": 1795933091.25565,
+      "L_sentinel_sec": 0.001384,
+      "L_total_sec": 0.054747
+    },
+    {
+      "sample": 3,
+      "t0_fired_at": 1795933091.46635,
+      "t1_sentinel_at": 1795933091.466934,
+      "t2_dead_at": 1795933091.522073,
+      "L_sentinel_sec": 0.000584,
+      "L_total_sec": 0.055723
+    },
+    {
+      "sample": 4,
+      "t0_fired_at": 1795933091.727825,
+      "t1_sentinel_at": 1795933091.728313,
+      "t2_dead_at": 1795933091.783436,
+      "L_sentinel_sec": 0.000488,
+      "L_total_sec": 0.055611
+    }
+  ],
+  "sample_count": 5,
+  "worst_L_total_sec": 0.055723,
+  "bound_sec": 6.0,
+  "measured_at": "2026-11-29T06:18:11Z"
+}
