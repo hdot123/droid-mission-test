@@ -339,12 +339,12 @@ def run_session(
     if stderr_text:
         print(stderr_text, file=sys.stderr)
 
-    exit_out.parent.mkdir(parents=True, exist_ok=True)
-    exit_out.write_text(f"{exit_code}\n", encoding="utf-8")
     if worker_enforcement and worker_config is not None:
         # 越界写判红（out-of-scope-write 的包装器机器面）：会话窗口内写入
         # 工作区而目标不在登记面/卡面集合内——干净会话据此判 exit 1；墙杀
         # 会话保持 124 证据通道不翻判（delta 分类器消费原退出码）。
+        # 翻判在出口台账落盘之前：worker-exit.txt 必须记录判红后的退出码
+        # （台账先写 0 再翻会把违约会话记成 clean——出口证据面失真）。
         import run_worker_session
 
         flagged = run_worker_session.detect_out_of_scope_writes(
@@ -359,6 +359,8 @@ def run_session(
                   f"write outside registered face: {rel}", file=sys.stderr)
         if flagged and exit_code == 0:
             exit_code = 1
+    exit_out.parent.mkdir(parents=True, exist_ok=True)
+    exit_out.write_text(f"{exit_code}\n", encoding="utf-8")
     if wall_path.is_file() and segment_gate_forced_exit is None:
         _patch_session_outcome(
             wall_path,

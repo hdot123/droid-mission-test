@@ -379,7 +379,7 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 | INV-2 | verdict-partial 首步落盘（逐件纪律的机器面） | 落点存在性（PARTIAL_NAME，`salvage_verdict.py:18`） | 首步窗口 | 告警＋G-3 登记维度缺失标记 |
 | INV-3 | sealed 封章在窗口内达成 | adoptable 判据（`:45-47`） | droid_wall_sec＋adopt_reserve_sec | 不采认＋round 重验＋告警 |
 | INV-4 | worker-delta 每 pid 恰一条 | merge 面并集对账（`team.yml:896`） | workers-wall-merge 窗口 | 缺件路径＋缺席告警 |
-| INV-5 | plan-v2 落单（should_replan=true 时） | 落单步产物存在性（`team.yml:2431-2423` 面） | replan budgets 窗口 | 告警＋链终态 failure |
+| INV-5 | plan-v2 落单（should_replan=true 时） | 落单步产物存在性（`team.yml:2423-2431` 面） | replan budgets 窗口 | 告警＋链终态 failure |
 | INV-6 | final_status_card patch | 墙 closeout 切片 | assemble 窗口 | lint 红＋v3.0 告警 |
 | INV-7 | evidence.tar.gz manifest 齐 | validate manifest sha 门（锚件 2 §3 入口面） | prep→validate 交接窗口 | sha 门拒＋告警 |
 

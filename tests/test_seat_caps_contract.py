@@ -502,6 +502,34 @@ class TestGuardOnRealTree:
         assert payload["summary"]["seats"] == len(SEAT_IDS)
         assert payload["violations"] == []
 
+    def test_guard_is_executable_in_tree(self) -> None:
+        """守卫本体的 git 执行位＝100755（VAL-CAPS-002「可执行」锁，防再丢）。
+
+        索引态（git ls-files -s）断言是交付门；HEAD 态在交付 commit 之前
+        尚未携带索引位（未提交的 staged 变更不进 ls-tree），故 HEAD 断言
+        仅在 HEAD blob 与索引 blob 同 hash（已提交态）时执法——交付后
+        两侧必须一致为 100755，权限位回退（round-1 实证形态）即红。
+        """
+        rel = "scripts/team/check_seat_caps.py"
+        idx = subprocess.run(
+            ["git", "ls-files", "-s", rel], cwd=str(REPO_ROOT),
+            capture_output=True, text=True, timeout=30,
+        )
+        head = subprocess.run(
+            ["git", "ls-tree", "HEAD", rel], cwd=str(REPO_ROOT),
+            capture_output=True, text=True, timeout=30,
+        )
+        assert idx.returncode == 0 and head.returncode == 0, "git metadata read failed"
+        idx_mode, idx_blob = idx.stdout.split()[:2]
+        head_fields = head.stdout.split()
+        assert idx_mode == "100755", (
+            f"index mode must be 100755 (exec bit), got: {idx.stdout.strip()}"
+        )
+        if head_fields and head_fields[1] == idx_blob:
+            assert head_fields[0] == "100755", (
+                f"HEAD mode must be 100755 (exec bit), got: {head.stdout.strip()}"
+            )
+
 
 class TestGuardNegativeExamples:
     def test_probe_tree_budget_violation_exit_one(self, tmp_path: Path) -> None:
@@ -635,8 +663,8 @@ class TestGuardNegativeExamples:
     def test_changeset_undeclared_exit_one(self, tmp_path: Path) -> None:
         """变更集模式：改登记面且变更集无声明行 → 判词红 exit 1。
 
-        探针根内放一份无声明行的登记快照——真树 caps 文件自带声明行，会经
-        _declaration_in_changeset 误判为已声明；负例必须隔离在探针根。
+        探针根内放一份无声明行的登记快照——声明真源＝diff 新增行（R4 收口），
+        此处 HEAD 面与工作区面都无声明行，按未声明红。
         """
         root = tmp_path / "probe"
         (root / "docs" / "specs").mkdir(parents=True)
@@ -661,6 +689,7 @@ class TestGuardNegativeExamples:
         assert RULE_WALL_REGISTRY_CHANGE_UNDECLARED in proc.stderr
 
     def test_changeset_declared_clean_zero(self, tmp_path: Path) -> None:
+        """内联 --changes-text 声明面：判词绿（声明在案通道，正对照）。"""
         changes = tmp_path / "changes.txt"
         changes.write_text(
             "M\tdocs/specs/foreman-caps.v1.toml\nM\tscripts/team/other.py\n",
@@ -672,6 +701,72 @@ class TestGuardNegativeExamples:
             "--changes-text", "note: # wall-registry-change: true",
         )
         assert proc.returncode == 0, f"declared changeset must pass schema+gate:\n{proc.stderr}"
+
+    def test_changeset_declaration_source_is_added_lines(self, tmp_path: Path) -> None:
+        """声明判词真源＝diff 新增行（VAL-CI-001 round-1 收口）。
+
+        未声明变更集 touch 全部登记面（四文件都常驻声明行）也必须红——
+        文件常驻标记不自动满足本次变更集。git show/diff 面不可得（探针根
+        非 git 树）＝零新增行＝零声明，判词按未声明红。
+        """
+        changes = tmp_path / "changes.txt"
+        changes.write_text(
+            "M\tdocs/specs/foreman-caps.v1.toml\n"
+            "M\tscripts/team/check_seat_caps.py\n"
+            "M\t.github/workflows/foreman-wall-ci.yml\n"
+            "M\tscripts/team/lint_workflow_budgets.py\n",
+            encoding="utf-8",
+        )
+        proc = _run_guard("--probe-root", str(REPO_ROOT), "--changes", str(changes))
+        assert proc.returncode == 1, (
+            f"undeclared changeset touching all registered faces must be red "
+            f"(resident markers must not auto-satisfy):\n{proc.stderr}"
+        )
+        assert RULE_WALL_REGISTRY_CHANGE_UNDECLARED in proc.stderr
+
+    def test_changeset_declaration_by_added_line(self, tmp_path: Path) -> None:
+        """新增声明行形态：探针 git 树内工作区文件新增声明行 → 判词绿。
+
+        真源迁移的正对照：声明只认「这次 diff 带来了什么」——HEAD 无声明、
+        工作区新增 ``# wall-registry-change: true`` 即 declared。
+        """
+        import subprocess as sp
+
+        root = tmp_path / "probe-git"
+        root.mkdir()
+        (root / "docs" / "specs").mkdir(parents=True)
+        (root / "scripts" / "team").mkdir(parents=True)
+        caps_decl_free = "\n".join(
+            line for line in CAPS_PATH.read_text(encoding="utf-8").splitlines()
+            if "wall-registry-change: true" not in line
+        )
+        (root / "docs/specs/foreman-caps.v1.toml").write_text(caps_decl_free, encoding="utf-8")
+        (root / "scripts/team/other.py").write_text("# other\n", encoding="utf-8")
+        env_common = {
+            "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+            "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com",
+        }
+        def _git(*args: str) -> None:
+            sp.run(["git", *args], cwd=str(root), check=True, capture_output=True,
+                   env={"PATH": sp.os.environ["PATH"], **env_common})
+        _git("init", "-q")
+        _git("add", "-A")
+        _git("commit", "-qm", "base")
+        changes = tmp_path / "changes.txt"
+        changes.write_text("M\tdocs/specs/foreman-caps.v1.toml\n", encoding="utf-8")
+        # 未声明：HEAD 与工作区都无声明行 → 红
+        proc = _run_guard("--probe-root", str(root), "--changes", str(changes))
+        assert proc.returncode == 1, f"undeclared must be red:\n{proc.stderr}"
+        # 工作区新增声明行（diff 新增行带标记）→ 绿
+        caps_path = root / "docs/specs/foreman-caps.v1.toml"
+        caps_path.write_text("# wall-registry-change: true\n" + caps_path.read_text(encoding="utf-8"),
+                             encoding="utf-8")
+        proc = _run_guard("--probe-root", str(root), "--changes", str(changes))
+        assert proc.returncode == 0, f"added-line declaration must be green:\n{proc.stderr}"
+        # 只删声明行（diff 新增行零标记、常驻面已无标记）→ 红
+        caps_path.write_text(caps_decl_free, encoding="utf-8")
+        proc = _run_guard("--probe-root", str(root), "--changes", str(changes))
+        assert proc.returncode == 1, "marker removed in the diff must not stay declared"
 
     def test_changeset_nonregistry_face_clean_zero(self, tmp_path: Path) -> None:
         changes = tmp_path / "changes.txt"

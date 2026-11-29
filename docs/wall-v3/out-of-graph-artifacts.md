@@ -347,7 +347,7 @@ track_ref = "docs/wall-v3/out-of-graph-artifacts.md §2.2"
 |---|---|---|---|---|
 | lead | 会话步无（建单/评论步 github.token `:79/:241`） | 全套（三件） | 有 | — |
 | worker/worker2 | 会话步零令牌；commit 步 github.token `:710` | 全套 | 有 | 呈裁②（双轨冗余） |
-| validate/revalidate/validate2/revalidate2 | 零（双置空 `:1390-1391/:1502-1503` 面） | 全套 | 有 | 呈裁①（validator 最小集）＋呈裁② |
+| validate/revalidate/validate2/revalidate2 | 零（双置空 `:1401-1402/:1513-1514` 面） | 全套 | 有 | 呈裁①（validator 最小集）＋呈裁② |
 | replan | 会话步零；落单步 github.token `:2423` | 全套 | 有 | 呈裁② |
 | prep/prep2 | 报告步 github.token `:1321` | 无（无 droid） | 无 | — |
 | assemble | github.token `:4448/:4659` | 无（无 droid） | 无 | — |

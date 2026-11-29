@@ -20,7 +20,7 @@
 
 | 根治层 | 现状载体锚 | 并入落位 |
 |---|---|---|
-| 第 1 层（M2）补卷守卫/补卷器 | `scripts/team/worker_salvage.py:13`（守卫四条件 docstring，机器判定 fail-closed）、接线 `team.yml:1234-1226` | 并入 **worker 席**失败规范「谁处置」（补卷器=死因 B 类的机器处置）与 **recorder 席**（机器兜底=写板缺席的处置）；守卫四条件原文登记于 §1.4 |
+| 第 1 层（M2）补卷守卫/补卷器 | `scripts/team/worker_salvage.py:13`（守卫四条件 docstring，机器判定 fail-closed）、接线 `team.yml:1226-1234` | 并入 **worker 席**失败规范「谁处置」（补卷器=死因 B 类的机器处置）与 **recorder 席**（机器兜底=写板缺席的处置）；守卫四条件原文登记于 §1.4 |
 | 第 2 层（M3）模板单源＋守卫 | `scripts/team/worker_prompt_template.py:13`（增量落盘引导，P-2 口径预期封顶） | 并入 **worker 席**缺口列与 **recorder 席**（prompt 单源=措辞面，无运行时效力，防「措辞」冒充「执法」的口径由本件统一登记） |
 | 第 4 层（M1）死亡上墙＋归责根治 | `team.yml:847`（write_worker_delta 上墙）、`team.yml:896`（merge_worker_deltas）、`schemas/foreman-run.v1.schema.json:146-157`（by-pid 三映射）、`scripts/team/attribution_reason.py:26/:65/:75`（归责分支化） | 并入 **worker 席**「死了谁知道」与 **replan 席**「机器判据」（死因注入面枚举化，四问题①收口，handoff-schemas §9） |
 
@@ -44,7 +44,7 @@
 |---|---|
 | **怎么死** | 三类死法：**A. 墙杀**——GNU timeout 900s 外墙 TERM→KILL（`:599`；exit 124= TERM 杀、137=SIGKILL 杀，机器杀印）；45B 实证过「超时不执法」形态：孤儿子进程持管道使 step 活到 25m job 墙（名义 900s 实测墙钟 1800s，锚件 2 §10-②）。**B. 落盘未遂**——会话死（墙杀或自崩）于写 evidence 件之前，已全绿工作因缺件面临作废（58-D 主型：`docs/第58轮-死亡账分型登记-58D归第1类.md:21-22`——hslconv 死于 900s 墙前未写 evidence 件，两个膨胀回合占会话 64.41%）。**C. 自崩**——droid 非零退出（exit 1 族）无 completion 事件（`scripts/team/write_worker_delta.py:42` SELF_EXIT_CODES=(0,1) 的排除面）。 |
 | **死了谁知道** | 全部死法都有机器信号面：`worker-delta.json` 三字段（session_outcome / droid_exit_code / stream_tail_marker，分类器 `scripts/team/write_worker_delta.py:45` classify_session_outcome，exit 124/137→wall_killed、interrupt 尾标→wall_killed、cancelled job→job_wall_cancelled、其余非零→按族分类）→ `team.yml:847` 上墙 → `team.yml:896` merge_worker_deltas 并集 → 墙 workers 切片三映射（`schemas/foreman-run.v1.schema.json:146-157`）。**矩阵面**：每 pid 一条，缺 delta=缺席事件（prep 门走既有缺件路径，seat-gates §2.3 events_consumed）。 |
-| **谁处置** | **A 类**（墙杀）：链不断——workers-wall-merge `always()` 接纳 cancelled（lint_workflow_wall_exits 执法面，锚件 2 §12）；死因随墙流 prep/replan；重做面归 replan（plan-v2）。**B 类**（落盘未遂）：**根治第 1 层处置**——prep 补卷器机器补写缺失 evidence 件并标 salvaged_from_machine（`team.yml:1234-1226` 接线）；守卫四条件不满足=不补卷、pack 维持缺件（见判据）。**C 类**（自崩）：不补卷归责分支（补卷覆盖面≠归因覆盖面，§0.3）——死因进 delta，归责措辞由 `scripts/team/attribution_reason.py:75` neutral_attribution 分支渲染。 |
+| **谁处置** | **A 类**（墙杀）：链不断——workers-wall-merge `always()` 接纳 cancelled（lint_workflow_wall_exits 执法面，锚件 2 §12）；死因随墙流 prep/replan；重做面归 replan（plan-v2）。**B 类**（落盘未遂）：**根治第 1 层处置**——prep 补卷器机器补写缺失 evidence 件并标 salvaged_from_machine（`team.yml:1226-1234` 接线）；守卫四条件不满足=不补卷、pack 维持缺件（见判据）。**C 类**（自崩）：不补卷归责分支（补卷覆盖面≠归因覆盖面，§0.3）——死因进 delta，归责措辞由 `scripts/team/attribution_reason.py:75` neutral_attribution 分支渲染。 |
 | **机器判据** | ①墙杀判定：`droid_exit_code ∈ {124, 137}` 或 stream 尾=interrupt marker（`write_worker_delta.py:63-75` 分支）→ `session_outcome=wall_killed`。②自崩判定：`droid_exit_code ∉ {0,1,124,137} 且 >0 且 stream 无 completion 事件`（`write_worker_delta.py:79-86`）。③补卷守卫**四条件 ALL-of**（`scripts/team/worker_salvage.py:13` docstring 机器判定 fail-closed）：merged true ＋ F-1 clean ＋ prep 复跑 checks 全绿且 checks-failed.marker **按内容判红** ＋ 会话异常终止（wall_killed／非零 droid 退出码／真 stream_tail_marker 任一）。④取消链保护：job cancelled 时 verify marker 不翻转 result（BLK-2，`write_worker_delta.py` docstring :16-19）。⑤**缺席即事件**：窗口（budgets.droid_wall_sec）截止时 delta 缺席 → prep 门按缺件路径＋缺席告警（§0.5 判据形态）。 |
 | **缺口** | 现状定级：**部分**——判据①②③④已在树（根治 1+2+4 交付），但执法通道缺角：工人会话**裸跑**（`:599`/`:2784`，budgets lint 豁免分支 `scripts/team/lint_workflow_budgets.py:43-51`）→ 900s 执法与会话同体（超时不执法的 A 类变体无体外执法）；verify 步 subprocess 无超时（锚件 2 §2）。**v3.0 收口**（承接 seat-gates §4）：工人席收进包装器（预算从门清单读、哨兵→SIGTERM 组→宽限→SIGKILL 组体外执法、豁免分支废止）——对应必死样本 SL-3 恒挂桩（acceptance-line-map §2.2）。第 3 层回合熔断**不可施工**（§0.4 口径引用），第 1 类死法的 v3.0 处置上限=会话级体外终止＋补卷回收。 |
 
@@ -80,21 +80,21 @@
 
 ## §4 改计划席（replan）
 
-门清单：seat-gates §2.5。预算锚：`foreman_run_lib.py:51-53`（480）；包装接线 `team.yml:2416-2406`；死因推断段 `team.yml:2270-2282`（F-1 文案赋值 `:2278-2279`）。
+门清单：seat-gates §2.5。预算锚：`foreman_run_lib.py:51-53`（480）；包装接线 `team.yml:2406-2416`；死因推断段 `team.yml:2270-2282`（F-1 文案赋值 `:2278-2279`）。
 
 | 字段 | 内容 |
 |---|---|
-| **怎么死** | 四类：**A. 墙杀**——包装器 480s 墙杀（L-3 口径：replan 自身也是 480s 会话，52 轮曾死 lead 面，`V-3-closeout-收档报告.md:44`）。**B. 叙事违约**——死因叙事由脚本内置推断生成（分支缺席→「F-1 检查拒绝」，无机器记录佐证；59 轮四问题①，机制锚件 2 §10-①）——这不是会话死，是**交接物死**（产出不可采认）。**C. 落单违约**——plan-v2 覆盖集/claim 不相交/受保护路径校验拒（落单步机器闸，`team.yml:2431-2423`）。**D. 归责错位**——归责模板只认 wall_killed 分支，exit-1 自崩族输出工人归责措辞（`docs/第58轮-D单追认口径与replan归责缺陷立号.md:23` 缺陷事实行）。 |
+| **怎么死** | 四类：**A. 墙杀**——包装器 480s 墙杀（L-3 口径：replan 自身也是 480s 会话，52 轮曾死 lead 面，`V-3-closeout-收档报告.md:44`）。**B. 叙事违约**——死因叙事由脚本内置推断生成（分支缺席→「F-1 检查拒绝」，无机器记录佐证；59 轮四问题①，机制锚件 2 §10-①）——这不是会话死，是**交接物死**（产出不可采认）。**C. 落单违约**——plan-v2 覆盖集/claim 不相交/受保护路径校验拒（落单步机器闸，`team.yml:2423-2431`）。**D. 归责错位**——归责模板只认 wall_killed 分支，exit-1 自崩族输出工人归责措辞（`docs/第58轮-D单追认口径与replan归责缺陷立号.md:23` 缺陷事实行）。 |
 | **死了谁知道** | A 类：墙 budgets.session_outcome（`:2405` FOREMAN_RUN_PATCH 面）＋job result。B 类：现状**部分无信号**——推断文案在 prompt 组装期生成，唯一的「知道」面是契约测试把文案钉成正确行为（`tests/test_replan_context_and_skipped_outcome_r53c.py:190` 测试定义、`:198-202` 逐字行、`:205` count==1 断言）——钉子方向反了（把违约钉成期望），v3.0 反转（判据②）。C 类：落单步机器校验拒=无 v2 子单产生（fail-closed 显形）。D 类：attribution_reason 四合并步调用面（`docs/第58轮-D单追认口径与replan归责缺陷立号.md:32` 表——死因在场→中性归因措辞；死因不在场→现行措辞逐字节不变 fail-closed）。 |
 | **谁处置** | A 类：同会话墙杀链（replan 红不阻断 assemble always() 收口）。**B 类**：**根治第 4 层处置＋handoff-schemas §9 收口**——死因注入面改由机器构造：plan-v2 的 death_facts 数组由机器步从墙 by-pid 三映射构造（handoff-schemas §4 schema，replan 会话只读）；`f1_rejected_machine_confirmed` 枚举值只能由 origin=machine_guard_record/f1 的证据对象支撑（handoff-schemas §6 构造权单源）；分支缺席＋无 F-1 机器证据=`unknown`（「未明」缺省）——replan 拿 unknown 按缺料处理，不输出死因断言。C 类：校验拒→不落单→链终态 failure（人工入口=issue 评论）。D 类：归责模板分支化已落地（:32 表），v3.0 演进为读 delta cause 枚举渲染（handoff-schemas §9.3 对位段）。 |
-| **机器判据** | ①墙杀判定：同 §1 判据①形态。②**叙事证据判定（钉子反转后）**：prompt 含「F-1 check rejected」字样 **当且仅当**存在 origin=f1 的机器证据对象；cause=unknown 时 prompt 死因面板呈现「未明（无机器证据）」（handoff-schemas §9.2 三件套第 3 件；施工时与 schema 演进同批反转 :190-:205 钉子）。③叙事违约判定：caps-gate `narrative-without-evidence`（seat-gates §1.3 判词）——因果结论无证据对象佐证即退出码 1。④落单判定：覆盖集/claim 不相交/受保护路径校验（现状 `team.yml:2431-2423` 机器闸沿用＋plan-v2 v1 schema 校验，handoff-schemas §8 校验点表）。⑤**缺席即事件**：replan 窗口内 plan-v2 落单缺席且 should_replan=true → 告警（§0.5）。 |
+| **机器判据** | ①墙杀判定：同 §1 判据①形态。②**叙事证据判定（钉子反转后）**：prompt 含「F-1 check rejected」字样 **当且仅当**存在 origin=f1 的机器证据对象；cause=unknown 时 prompt 死因面板呈现「未明（无机器证据）」（handoff-schemas §9.2 三件套第 3 件；施工时与 schema 演进同批反转 :190-:205 钉子）。③叙事违约判定：caps-gate `narrative-without-evidence`（seat-gates §1.3 判词）——因果结论无证据对象佐证即退出码 1。④落单判定：覆盖集/claim 不相交/受保护路径校验（现状 `team.yml:2423-2431` 机器闸沿用＋plan-v2 v1 schema 校验，handoff-schemas §8 校验点表）。⑤**缺席即事件**：replan 窗口内 plan-v2 落单缺席且 should_replan=true → 告警（§0.5）。 |
 | **缺口** | 现状定级：**部分**——①④⑤判据在树（④为机器闸现状）；**②③缺口**：死因推断无佐证且被钉子测试钉成正确行为；narrative 无 schema 无判词。**v3.0 收口**：钉子反转＋plan-v2 schema＋narrative-without-evidence 判词（handoff-schemas §9 全节）；对应必死样本 SL-3b' 伪造死因桩（acceptance-line-map §2.4，59 轮四问题①回归样本）。 |
 
 ---
 
 ## §5 备料席（prep；镜像 prep2 `team.yml:3129`）
 
-门清单：seat-gates §2.3。纯脚本席（无 droid、无 BYOM）；补卷接线 `team.yml:1234-1226`；报告步令牌 `team.yml:1332`。
+门清单：seat-gates §2.3。纯脚本席（无 droid、无 BYOM）；补卷接线 `team.yml:1226-1234`；报告步令牌 `team.yml:1332`。
 
 | 字段 | 内容 |
 |---|---|
@@ -122,7 +122,7 @@
 
 ## §7 写板席（recorder——目标态独立席）
 
-门清单：seat-gates §2.7。现状承载点：validator prompt 单源 `team.yml:1526`＋prep 补卷器 `team.yml:1234-1226`；D-2 封章 `scripts/team/salvage_verdict.py:93-94`（sealed 粘性）、`:18` PARTIAL_NAME。
+门清单：seat-gates §2.7。现状承载点：validator prompt 单源 `team.yml:1526`＋prep 补卷器 `team.yml:1226-1234`；D-2 封章 `scripts/team/salvage_verdict.py:93-94`（sealed 粘性）、`:18` PARTIAL_NAME。
 
 | 字段 | 内容 |
 |---|---|

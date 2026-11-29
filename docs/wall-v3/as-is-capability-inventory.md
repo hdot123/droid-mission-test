@@ -8,7 +8,7 @@
 
 ## 0. 口径声明（读本件前必读）
 
-**席位口径（7 席）**：领班 lead、工人 worker、验收 validator、改计划 replan、备料 prep、装配 assemble、写板 recorder。前六席对应 team.yml 的六个 droid/脚本 job；**写板席（recorder）现状无独立 job**——其职能由两处承载：①validate 席的逐件落盘纪律（validator prompt 单源 `validator_prompt_template.py`，team.yml:1526）；②prep 补卷器的机器兜底写（`worker_salvage.py`，team.yml:1234-1226 接线）。设计稿把写板立为独立席位是**目标态设计**，现状面按本段口径登记。
+**席位口径（7 席）**：领班 lead、工人 worker、验收 validator、改计划 replan、备料 prep、装配 assemble、写板 recorder。前六席对应 team.yml 的六个 droid/脚本 job；**写板席（recorder）现状无独立 job**——其职能由两处承载：①validate 席的逐件落盘纪律（validator prompt 单源 `validator_prompt_template.py`，team.yml:1526）；②prep 补卷器的机器兜底写（`worker_salvage.py`，team.yml:1226-1234 接线）。设计稿把写板立为独立席位是**目标态设计**，现状面按本段口径登记。
 
 **二轮镜像口径**：worker2（team.yml:2708）/ workers2-wall-merge（:3029）/ prep2（:3107）/ validate2（:3618）/ revalidate2（:4010）是一轮对应席（worker/merge/prep/validate/revalidate）的镜像：分支后缀 `-r2`、validate2 带 flips 翻案记账（:3948 run_adopt_step 面）、revalidate2 一次性哨兵同构。**二轮席的门清单按一轮对应席同构适用**，本件对二轮席只登差异点，不重复五要素全表；revalidate/revalidate2 同理为 validate 的镜像变体（复用同一证据包，sha 不变）。
 
@@ -52,10 +52,10 @@
 
 | 要素 | 现状 | 锚 |
 |---|---|---|
-| **入口** | `needs.prep.result == 'success'`（revalidate：validate.outputs.should_revalidate=='true'＋一次性哨兵 revalidate_run_started fail-closed 拒二次）；下载墙＋证据包（manifest sha 门） | `team.yml:1393-1391`（job 头/needs/if/timeout 15m/permissions: {}/空 token env） |
+| **入口** | `needs.prep.result == 'success'`（revalidate：validate.outputs.should_revalidate=='true'＋一次性哨兵 revalidate_run_started fail-closed 拒二次）；下载墙＋证据包（manifest sha 门） | `team.yml:1393-1402`（job 头/needs/if/timeout 15m/permissions: {}/空 token env） |
 | **出口** | `verdict-partial.json`（recorder salvage_verdict.py 逐件落盘）→`verdict-droid.json/md`→`verdict.json/md`；墙 validation 切片（adopt：run_adopt_step.py） | `team.yml:1732`（run_adopt_step.py） |
-| **工具面** | droid 会话**经包装器** --role validator（墙预算 480s＋adopt 储备 120s）；prompt 单源 validator_prompt_template.py | `team.yml:1545-1535`（--role validator）、`:1515`（build_validator_prompt）、`foreman_run_lib.py:45-48`（validator droid_wall_sec=480、adopt_reserve_sec=120） |
-| **写目标** | **无 GitHub 写权**：job 级与步级 GITHUB_TOKEN:""/GH_TOKEN:"" 双显式置空；证据防篡改＝事后 manifest sha 逐文件复验；工作目录 work/ | `team.yml:1401-1391`（job env）、`:1502-1503`（步 env） |
+| **工具面** | droid 会话**经包装器** --role validator（墙预算 480s＋adopt 储备 120s）；prompt 单源 validator_prompt_template.py | `team.yml:1535-1545`（--role validator）、`:1526`（build_validator_prompt）、`foreman_run_lib.py:45-48`（validator droid_wall_sec=480、adopt_reserve_sec=120） |
+| **写目标** | **无 GitHub 写权**：job 级与步级 GITHUB_TOKEN:""/GH_TOKEN:"" 双显式置空；证据防篡改＝事后 manifest sha 逐文件复验；工作目录 work/ | `team.yml:1401-1402`（job env）、`:1513-1514`（步 env） |
 | **凭证** | BYOM 三件＋FACTORY_API_KEY；无任何 GitHub 令牌 | `team.yml:1474`（WORKER_CI_KEY）、`:1501`（FACTORY_API_KEY） |
 
 **关联：recorder 职能现状（写板席承载点之一）**：validator prompt 单源内的逐件落盘纪律（salvage_verdict.py 逐件写 verdict-partial.json）是 prompt 文字纪律，无运行时效力；per-run 无 recorder 调用数墙字段、无报警（§9 风险 10，四问题④）。
@@ -70,8 +70,8 @@
 |---|---|---|
 | **入口** | 墙 `replan_gate.should_replan`（validate 或 revalidate 投影）；下载 plan/verdict/evidence | `team.yml:2152`（job 头）、`:2154`（timeout 15m） |
 | **出口** | `team-plan-v2.json`（changes 数组）；[工序] v2 新 sub-issue＋旧子单关闭（not planned）；replan 通知评论（--wall-patch replan_notice_*） | `team.yml:2649`（关单步 GH_TOKEN） |
-| **工具面** | droid 会话**经包装器** --role replan（墙预算 480s）；会话步 GITHUB_TOKEN:""/GH_TOKEN:""；prompt 由 validate 面脚本内置推断生成（死因叙事，见 §10-①） | `team.yml:2416-2406`（--role replan）、`:2210-2211`（会话步 env 置空）、`foreman_run_lib.py:51-53`（replan 480） |
-| **写目标** | team-plan-v2.json（落单步机器校验：覆盖集、claim 不相交、受保护路径）；issues（建单/关单/评论）；墙 patch | `team.yml:2431-2423`（落单步：`:2420` 步名、`:2423` GH_TOKEN=github.token 同 job 混合） |
+| **工具面** | droid 会话**经包装器** --role replan（墙预算 480s）；会话步 GITHUB_TOKEN:""/GH_TOKEN:""；prompt 由 validate 面脚本内置推断生成（死因叙事，见 §10-①） | `team.yml:2406-2416`（--role replan）、`:2221-2222`（会话步 env 置空）、`foreman_run_lib.py:51-53`（replan 480） |
+| **写目标** | team-plan-v2.json（落单步机器校验：覆盖集、claim 不相交、受保护路径）；issues（建单/关单/评论）；墙 patch | `team.yml:2423-2431`（落单步：`:2420` 步名、`:2423` GH_TOKEN=github.token 同 job 混合） |
 | **凭证** | BYOM 三件＋FACTORY_API_KEY＋落单步 github.token（会话步无 token） | `team.yml:2189`（WORKER_CI_KEY）、`:2209`（FACTORY_API_KEY）、`:2423`（GH_TOKEN） |
 
 **专有现状**：死因叙事含脚本内置推断——「分支缺席→F-1 检查拒绝」文案写死在 replan 步 heredoc，且无机器记录佐证（§10-① 四问题①）。锚：`team.yml:2270-2282`。
@@ -83,7 +83,7 @@
 | 要素 | 现状 | 锚 |
 |---|---|---|
 | **入口** | `workers-wall-merge.outputs.prep_should_run == 'true'`（I1：读墙 completed_pids）；validator never merges | `team.yml:947`（job 头）、`:944`（timeout 20m） |
-| **出口** | 候选分支 `team/issue-N/candidate-R`（merge worker 分支）；evidence.tar.gz（manifest sha256 权威）；备料报告评论；**补卷器**（worker_salvage.py M2） | `team.yml:1234-1226`（salvage_packs 接线） |
+| **出口** | 候选分支 `team/issue-N/candidate-R`（merge worker 分支）；evidence.tar.gz（manifest sha256 权威）；备料报告评论；**补卷器**（worker_salvage.py M2） | `team.yml:1226-1234`（salvage_packs 接线） |
 | **工具面** | 纯脚本 job（无 droid 会话）；git merge/ls-remote；全量 pytest（600s 超时）；卡 checks 复跑（300s 超时） | `team.yml:1234` 区段 |
 | **写目标** | 候选分支 push；issues 评论（母单＋计划单）；墙 patch；补卷器机器写死亡工序缺失的 evidence 件 | `team.yml:1332`（报告步 GH_TOKEN=github.token） |
 | **凭证** | GH_TOKEN=github.token（报告步）；**无 droid、无 BYOM** | `team.yml:1332` |
@@ -112,9 +112,9 @@
 
 | 要素 | 现状 | 锚 |
 |---|---|---|
-| **入口** | 两个承载点：①validate 席 prompt 纪律（会话内逐件落盘 verdict-partial.json）；②prep 补卷器机器兜底（死亡工序的 evidence 件由机器补写，标记 salvaged_from_machine） | `team.yml:1526`（validator prompt 单源）、`:1223-1226`（补卷器接线） |
+| **入口** | 两个承载点：①validate 席 prompt 纪律（会话内逐件落盘 verdict-partial.json）；②prep 补卷器机器兜底（死亡工序的 evidence 件由机器补写，标记 salvaged_from_machine） | `team.yml:1526`（validator prompt 单源）、`:1226-1234`（补卷器接线） |
 | **出口** | verdict-partial.json→verdict-droid.json/md→verdict.json/md（墙 validation 切片经 adopt 采认） | `team.yml:1732`（run_adopt_step） |
-| **工具面** | 承载点①：validator 会话工具面（无 GitHub 写权）；承载点②：纯脚本 | `team.yml:1513-1503`（validator 置空 env） |
+| **工具面** | 承载点①：validator 会话工具面（无 GitHub 写权）；承载点②：纯脚本 | `team.yml:1503-1513`（validator 置空 env） |
 | **写目标** | verdict 系列文件与墙切片；补卷器只补缺失件、不碰 worker 已写件（evidence immutability） | `scripts/team/worker_salvage.py:1-:64`（docstring 产品纪律） |
 | **凭证** | 承载点②无 droid 无 BYOM；承载点①同 validator（无 GitHub 令牌） | `team.yml:1474`/`:1501` |
 
@@ -215,13 +215,13 @@
 | worker | team.yml:503 | **裸跑 :599** | 账面 foreman_run_lib.py:56-57（900，不接线） | :531/:568/:710 |
 | workers-wall-merge | team.yml:862 | 纯脚本 | — | 无 secret |
 | prep | team.yml:947 | 纯脚本 | 步级 600s/300s（:1223 区段） | :1321 |
-| validate | team.yml:1393 | 包装 :1534 | foreman_run_lib.py:45-48（480/120） | :1463/:1501（零 GH 权 :1390-1391/:1502-1503） |
+| validate | team.yml:1393 | 包装 :1534 | foreman_run_lib.py:45-48（480/120） | :1463/:1501（零 GH 权 :1401-1402/:1513-1514） |
 | revalidate | team.yml:1790 | 包装 :1949 | 同 validate | :1883/:1916/:1787-1788 |
-| replan | team.yml:2152 | 包装 :2405 | foreman_run_lib.py:51-53（480） | :2178/:2209（会话零 token :2210-2211；落单 :2423） |
+| replan | team.yml:2152 | 包装 :2405 | foreman_run_lib.py:51-53（480） | :2220（会话零 token :2221-2222；落单 :2434） |
 | worker2 | team.yml:2708 | **裸跑 :2784** | 同 worker（账面） | :2725/:2757/:2895 |
 | validate2 | team.yml:3640 | 包装 :3771 | 同 validate | :3705/:3738/:3626-3627/:3739-3740 |
 | revalidate2 | team.yml:4032 | 包装 :4180 | 同 validate | :4115/:4147/:4018-4019/:4148-4149 |
 | assemble | team.yml:4411 | 纯脚本 | timeout :4396（10m） | :4431（PAT 唯一点）/:4448/:4659 |
-| recorder（无独立 job） | 承载点 :1515 与 :1223-1226 | — | — | 同 validator/无 |
+| recorder（无独立 job） | 承载点 :1526 与 :1226-1234 | — | — | 同 validator/无 |
 
 > 行号随 team.yml 演化可能漂移；**F2/F3/F4/F5 引用现状一律以本件为准**，本件未覆盖的新锚点须实读核实后先补入本件再引用。

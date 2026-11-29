@@ -291,6 +291,62 @@ class TestWiringLockMutationControls:
             "          if-no-files-found: warn",
         )
 
+    @staticmethod
+    def _text_with_step_if_injected(step_name: str, if_body: str) -> str:
+        """step 级 if 注入：在指定 name 的 step 行后插 if 行（name→run 之间
+        有注释/env 块的 step 同样命中——注入点锚定 name 行）。"""
+        text = _ci_text()
+        m = re.search(rf"^      - name: {re.escape(step_name)}\n", text, re.M)
+        assert m, f"target step not found in the real workflow: {step_name}"
+        return text[:m.end()] + f"        if: {if_body}\n" + text[m.end():]
+
+    @staticmethod
+    def _text_with_upload_before_pytest() -> str:
+        """artifact 步（含其前导注释块）移到 pytest 步之前（步序翻转）。"""
+        text = _ci_text()
+        pytest_step = re.search(
+            r"^      - name: Schema \+ contract pytest \(foreman wall \+ wall-v3 skeleton face\)\n"
+            r"(?:        env:\n          WALL_V3_LATENCY_WRITE: \"1\"\n)?"
+            r"(?:(?!^      - )\S.*\n(?!.{9}- ))*",
+            text, re.M,
+        )
+        artifact_step = re.search(
+            r"^      # wall-v3 延迟出数链第二环：上传上一步落盘的延迟 payload（恒跑、\n"
+            r"      # 无条件门、payload 缺席即红——零静默绿）。\n"
+            r"      - name: Upload enforcement latency profile \(wall-v3, always-on\)\n"
+            r"        uses: actions/upload-artifact@v4\n"
+            r"        with:\n"
+            r"          name: wall-v3-enforcement-latency\n"
+            r"          path: tests/fixtures/wall-v3/latency.json\n"
+            r"          if-no-files-found: error\n",
+            text, re.M,
+        )
+        assert pytest_step and artifact_step, "pytest/artifact step shapes not found"
+        assert artifact_step.start() > pytest_step.start(), "real order must be pytest then artifact"
+        # 先摘下 artifact 块，再插回 pytest 步（含前导注释行）之前。
+        without_artifact = text[:artifact_step.start()] + text[artifact_step.end():]
+        pytest_in_new = re.search(
+            r"^      - name: Schema \+ contract pytest \(foreman wall \+ wall-v3 skeleton face\)\n",
+            without_artifact, re.M,
+        )
+        assert pytest_in_new, "pytest step lost during reorder"
+        return (
+            without_artifact[:pytest_in_new.start()]
+            + artifact_step.group(0)
+            + without_artifact[pytest_in_new.start():]
+        )
+
+    @staticmethod
+    def _text_with_pr_paths_ignore() -> str:
+        """pull_request 触发器 paths-ignore 注入（PR 腿对骨架面变更静默 skip）。"""
+        text = _ci_text()
+        anchor = re.search(r"^  pull_request:\n    branches: \[[^\]]*\]\n", text, re.M)
+        assert anchor, "pull_request trigger block not found"
+        return text[:anchor.end()] + "    paths-ignore:\n      - '**'\n" + text[anchor.end():]
+
+    PYTEST_STEP_NAME = "Schema + contract pytest (foreman wall + wall-v3 skeleton face)"
+    BUDGETS_LINT_STEP_NAME = "Workflow budget lint (batch-3)"
+
     def _steps_on_text(self, text: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
         probe = tmp_path / "foreman-wall-ci.yml"
         probe.write_text(text, encoding="utf-8")
@@ -356,12 +412,111 @@ class TestWiringLockMutationControls:
         with pytest.raises(AssertionError, match="缺席必须红"):
             TestLatencyObservabilityWiring().test_artifact_step_uploads_latency_payload_unconditionally()
 
+    def test_pytest_step_if_injected_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """pytest 步注入 step 级 if → 恒跑面断言必红（变异必红；VAL-CI-001）。"""
+        text = self._text_with_step_if_injected(
+            self.PYTEST_STEP_NAME, "github.event_name == 'push'",
+        )
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        steps = self._steps_on_text(text, tmp_path, monkeypatch)
+        with pytest.raises(AssertionError, match="恒跑"):
+            _assert_no_step_level_if(steps)
+
+    def test_lint_step_if_injected_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """lint 步注入 step 级 if → 恒跑面断言必红（lint 是 CI 面交付门）。"""
+        text = self._text_with_step_if_injected(
+            self.BUDGETS_LINT_STEP_NAME, "github.event_name == 'push'",
+        )
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        steps = self._steps_on_text(text, tmp_path, monkeypatch)
+        with pytest.raises(AssertionError, match="恒跑"):
+            _assert_no_step_level_if(steps)
+
+    def test_upload_before_pytest_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """artifact 步移到 pytest 步之前 → 步序锁必红（上传旧 payload＝出数链断裂）。"""
+        text = self._text_with_upload_before_pytest()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        self._steps_on_text(text, tmp_path, monkeypatch)
+        with pytest.raises(AssertionError, match="之后"):
+            TestLatencyObservabilityWiring().test_artifact_step_uploads_latency_payload_unconditionally()
+        with pytest.raises(AssertionError, match="之后"):
+            TestWiringLockStructure().test_artifact_step_follows_pytest_step()
+
+    def test_pr_paths_ignore_injected_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """pull_request 触发器注入 paths-ignore → 双腿触发面锁必红（PR 腿静默 skip）。"""
+        text = self._text_with_pr_paths_ignore()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        probe = tmp_path / "foreman-wall-ci.yml"
+        probe.write_text(text, encoding="utf-8")
+        mod = sys.modules[__name__]
+        monkeypatch.setattr(mod, "CI_YML", probe, raising=False)
+        with pytest.raises(AssertionError, match="paths-ignore"):
+            TestWiringLockStructure().test_pr_trigger_has_no_paths_ignore()
+
 
 def test_workflow_carries_registry_change_declaration() -> None:
     """CI 载体自身是登记面：文件内必须带声明行（变更集判词的恒跑语境同款）。"""
     assert f"# {DECLARATION_MARKER}" in _ci_text(), (
         f"CI 载体缺声明行（'# {DECLARATION_MARKER}'）"
     )
+
+
+def _assert_no_step_level_if(steps: list[dict[str, str]]) -> None:
+    """守卫位全部 steps 零 step 级 if（恒跑面——lock-strength 收口 R1）。"""
+    for step in steps:
+        assert "if" not in step, (
+            f"守卫位 step「{step.get('name')}」不得携带 step 级条件门（恒跑面）"
+        )
+
+
+class TestWiringLockStructure:
+    """守卫位结构与触发面锁（恒跑恰一步的 lock-strength 收口，R1 四负对照）。
+
+    pytest 步/lint 步 step 级 if、artifact 步序（upload 必须在 pytest 之后）、
+    pull_request 触发器 paths-ignore——四处变异各自必红（负对照在
+    TestWiringLockMutationControls）。
+    """
+
+    def test_pytest_step_unconditional(self) -> None:
+        """pytest 步（骨架测试面）零 step 级 if。"""
+        _assert_no_step_level_if([_pytest_step(_steps(GUARDS_JOB))])
+
+    def test_lint_steps_unconditional(self) -> None:
+        """五 lint 步零 step 级 if（lint 是 CI 面交付门，恒跑）。"""
+        lint_steps = [
+            s for s in _steps(GUARDS_JOB)
+            if "lint_workflow_" in str(s.get("run") or "")
+            or "lint_gh_project_parse" in str(s.get("run") or "")
+        ]
+        assert len(lint_steps) == 5, f"五 lint 步应恰有 5 处（found {len(lint_steps)}）"
+        _assert_no_step_level_if(lint_steps)
+
+    def test_artifact_step_follows_pytest_step(self) -> None:
+        """artifact 步必须在 pytest 步之后（上传的 payload 是本步落盘的实测数）。"""
+        steps = _steps(GUARDS_JOB)
+        pytest_idx = next(
+            (i for i, s in enumerate(steps) if "pytest " in str(s.get("run") or "") and " -q" in str(s.get("run") or "")),
+            None,
+        )
+        artifact_idx = next(
+            (i for i, s in enumerate(steps) if str(s.get("uses") or "").startswith("actions/upload-artifact@")),
+            None,
+        )
+        assert pytest_idx is not None and artifact_idx is not None, "pytest/artifact 步缺席"
+        assert artifact_idx > pytest_idx, (
+            f"upload-artifact 步（idx {artifact_idx}）必须在 pytest 步（idx {pytest_idx}）之后"
+            "——先传后跑＝上传旧 payload（出数链断裂）"
+        )
+
+    def test_pr_trigger_has_no_paths_ignore(self) -> None:
+        """pull_request 触发器零 paths/paths-ignore（PR 腿恒触发，静默 skip 面）。"""
+        text = _ci_text()
+        pr = re.search(r"^  pull_request:\n((?:(?!^  [A-Za-z_-]+:).)*?)(?=^jobs:)", text, re.S | re.M)
+        assert pr, "pull_request trigger block missing"
+        body = pr.group(1)
+        assert not re.search(r"^    paths(-ignore)?:", body, re.M), (
+            "pull_request 触发器不得带 paths/paths-ignore（骨架面恒在 PR 腿执行面内）"
+        )
 
 
 class TestLatencyObservabilityWiring:
@@ -392,6 +547,17 @@ class TestLatencyObservabilityWiring:
         assert step.get("with.if-no-files-found") == "error", "payload 缺席必须红（零静默绿）"
         assert "if" not in step, "artifact 步不得携带 step 级条件门"
         assert not step.get("continue-on-error"), "artifact 步不得 continue-on-error"
+        # 步序锁（R1 收口）：upload 必须在 pytest 步之后——先传后跑＝上传旧
+        # payload，出数链断裂（负对照 test_upload_before_pytest_must_be_red）。
+        pytest_idx = next(
+            (i for i, s in enumerate(steps) if "pytest " in str(s.get("run") or "") and " -q" in str(s.get("run") or "")),
+            None,
+        )
+        artifact_idx = steps.index(step)
+        assert pytest_idx is not None and artifact_idx > pytest_idx, (
+            f"upload-artifact 步（idx {artifact_idx}）必须在 pytest 步（idx {pytest_idx}）之后"
+            "——先传后跑＝上传旧 payload（出数链断裂）"
+        )
 
     def test_latency_fixture_path_is_wired_registration_face(self) -> None:
         """登记路径形态锁由必死样本族承载（同路径双面咬合，防各自漂移）。"""

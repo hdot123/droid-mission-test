@@ -17,6 +17,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import subprocess
@@ -190,6 +192,75 @@ class TestRefuseLaunch:
         assert not (tmp_path / "s.jsonl").exists(), "session must never start"
         assert not (tmp_path / "e.txt").exists(), "exit ledger must not exist"
 
+    # 六形态非法 droid_wall_sec（R4/VAL-WRAP-002：非法值干净拒启面）。
+    # bool 在 TOML 里是独立形态（true/false 不是 int），1.5 是 float，"x" 是
+    # str——五类值形态＋键缺失共六形态全部必须在 preflight 拒启。
+    INVALID_WALL_VALUES = ("x", 0, -1, True, 1.5, False)
+
+    @pytest.mark.parametrize("bad_value", INVALID_WALL_VALUES, ids=lambda v: repr(v))
+    def test_runner_rejects_invalid_wall_sec_values(
+        self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_value: Any
+    ) -> None:
+        """非法值经真实入口（run_droid_session.run_session --role worker）：
+        exit 2 单行 stderr、零 traceback、零 session-config.json 落盘。"""
+        mutated = json.loads(json.dumps(caps))
+        mutated["seat"]["worker"]["budgets"]["droid_wall_sec"] = bad_value
+        bad_caps = _write_probe_caps(tmp_path, mutated)
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        monkeypatch.setenv("FOREMAN_RUN_PATCH", "1")
+        monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(bad_caps))
+        monkeypatch.chdir(tmp_path)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = run_droid_session.run_session(
+                wall_path=tmp_path / "w.json",
+                role="worker",
+                prompt_file=prompt,
+                stream_out=tmp_path / "s.jsonl",
+                exit_out=tmp_path / "e.txt",
+                wall_override_sec=None,
+                enable_heartbeat=False,
+            )
+        assert code == 2, f"invalid value {bad_value!r} must refuse with exit 2"
+        lines = [ln for ln in err.getvalue().splitlines() if ln.strip()]
+        assert len(lines) == 1, f"refusal must be a single stderr line, got: {lines}"
+        assert "Traceback" not in err.getvalue(), "refusal must carry zero traceback"
+        assert "worker-session refuse" in lines[0] and "droid_wall_sec" in lines[0]
+        assert not (tmp_path / "s.jsonl").exists(), "session must never start"
+        assert not (tmp_path / "session-config.json").exists(), (
+            "refused session must write zero artifacts (validity check precedes config write)"
+        )
+        assert not (tmp_path / "e.txt").exists(), "exit ledger must not exist"
+
+    def test_validity_guard_is_first_line_of_defense(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """防线序列锁（守卫变异的机器证据）：有效性校验必须在任何落盘之前。
+
+        非法值 1.5 的探针门清单＋守卫在真实位置 → preflight 拒启且零生成物。
+        把校验挪到配置生成/落盘之后的回归（round-1 缺陷形态）会让本断言
+        与六形态负例同红；源面锁把「校验在配置生成之前」的文本序钉死。
+        """
+        mutated = json.loads(json.dumps(caps))
+        mutated["seat"]["worker"]["budgets"]["droid_wall_sec"] = 1.5
+        bad_caps = _write_probe_caps(tmp_path, mutated)
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        # preflight 把 session-config.json 落到解析 cwd（真树污染面）——探针 cwd 隔离。
+        monkeypatch.chdir(tmp_path)
+        # preflight 直呼：非法值 → WorkerRefuseLaunch，且调用后工作目录零生成物。
+        with pytest.raises(run_worker_session.WorkerRefuseLaunch, match="droid_wall_sec"):
+            run_worker_session.worker_preflight(bad_caps, "worker", prompt)
+        assert not (tmp_path / "session-config.json").exists(), (
+            "validity guard must fire before the session config lands on disk"
+        )
+        # 源面锁：seat_budget_wall_sec 调用在 session_config_json 之前
+        # （文本序＝执行序，预防「校验挪后」的静默回归）。
+        src = (REPO_ROOT / "scripts/team/run_worker_session.py").read_text(encoding="utf-8")
+        preflight = src[src.index("def worker_preflight"):]
+        assert preflight.index("seat_budget_wall_sec(caps, role)") < preflight.index("session_config_json(caps, role)"), (
+            "validity check must stay ahead of config generation in worker_preflight"
+        )
+
 
 # ---------------------------------------------------------------------------
 # 预算读 TOML（不硬编码 900s）—— VAL-WRAP-001
@@ -340,6 +411,52 @@ class TestOutOfScopeWrites:
         os.utime(tmp_path / "before.py", (t0 - 100, t0 - 100))
         flagged = run_worker_session.detect_out_of_scope_writes(face, tmp_path, t0=t0)
         assert flagged == []
+
+    def test_out_of_scope_write_flips_clean_exit_to_one_via_real_entry(
+        self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """越界写判红翻转常驻负例（VAL-WRAP-002 R4）：干净退出翻成 exit 1。
+
+        fake-droid 桩（/usr/bin/true）以 worker 身份经真实入口跑完（stubbed
+        subprocess.run → exit 0），会话窗口内写白名单外目标 → run_session
+        出口必须翻 exit 1 且判词上 stderr；exit 台账（worker-exit 等价面）
+        记录翻判后的 1（台账先写后翻＝违约会话记 clean，R1 修正面）。
+        变异 `if flagged and exit_code == 0: exit_code = 1` 被剥掉时本负例
+        必红（常驻牙齿）。
+        """
+
+        def fake_run(cmd, env=None, **_):
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        monkeypatch.setenv("FOREMAN_RUN_PATCH", "1")
+        monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(CAPS_PATH))
+        monkeypatch.delenv("PROCESS_JSON", raising=False)
+        monkeypatch.setattr(run_droid_session.subprocess, "run", fake_run)
+        monkeypatch.chdir(tmp_path)
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        # 会话窗口内越界写：工作区白名单外目标（mtime 晚于 worker_t0）。
+        (tmp_path / "outside.py").write_text("x", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = run_droid_session.run_session(
+                wall_path=tmp_path / "w.json",
+                role="worker",
+                prompt_file=prompt,
+                stream_out=tmp_path / "s.jsonl",
+                exit_out=tmp_path / "e.txt",
+                wall_override_sec=None,
+                enable_heartbeat=False,
+            )
+        assert code == 1, (
+            "clean session with an out-of-scope write must exit 1 "
+            "(verdict flip is load-bearing)"
+        )
+        assert RULE_OUT_OF_SCOPE_WRITE in err.getvalue(), "verdict must be on stderr"
+        assert "outside.py" in err.getvalue(), "verdict must name the offending write"
+        # 出口台账面：翻判后的退出码在案（不是先写 0 再翻的失真形态）。
+        ledger = (tmp_path / "e.txt").read_text(encoding="utf-8").strip()
+        assert ledger == "1", f"exit ledger must record the flipped code, got {ledger!r}"
 
 
 # ---------------------------------------------------------------------------

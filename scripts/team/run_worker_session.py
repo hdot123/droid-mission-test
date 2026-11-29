@@ -202,11 +202,17 @@ def worker_preflight(caps_path: Path, role: str, prompt_file: Path) -> dict[str,
     """拒启门：门清单读＋配置生成＋落 session-config.json＋复演校验。
 
     任何环节失败＝WorkerRefuseLaunch（调用方落 exit 2，会话永不启动）；
-    生成物自身的校验失败（键面漂移）同属拒启面。
+    生成物自身的校验失败（键面漂移）同属拒启面。墙值有效性在本函数内前置
+    校验（非法值拒启于任何落盘之前），build_droid_timeout_cmd 的校验退居
+    第二道防线。
     """
     if not prompt_file.is_file():
         raise WorkerRefuseLaunch(f"prompt file missing: {prompt_file}")
     caps = load_caps(caps_path)
+    # 墙值有效性校验必须在预检内、任何生成物落盘之前：非法值（"x"/0/-1/
+    # true/1.5）在这里拒启＝真实入口单行 exit 2 且零 session-config 落盘；
+    # build_droid_timeout_cmd 的同款校验只是第二道防线。
+    seat_budget_wall_sec(caps, role)
     text = session_config_json(caps, role)
     try:
         config = parse_session_config(text)  # 生成物必须能被同一校验读回

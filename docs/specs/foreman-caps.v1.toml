@@ -290,7 +290,7 @@ entry = [
     "scripts/team/run_droid_session.py --role validator（team.yml:1534-1535）",
 ]
 api = [
-    "scripts/team.validator_prompt_template（prompt 单源，team.yml:1515）",
+    "scripts/team.validator_prompt_template（prompt 单源，team.yml:1526）",
     "scripts/team.salvage_verdict（recorder 逐件落盘工具）",
     "scripts/team.adopt_verdict（墙采认面）",
     { "scripts/team/salvage_verdict.py" = ["record_verdict", "read_salvage", "salvage_verdict"] },
@@ -311,7 +311,7 @@ callers = { internal = ["replan（should_replan 投影输入）", "assemble（�
 [seat.validator.authorization]
 governance_face = "受保护路径面（同全席基线）＋证据包不可变面（judge only from the evidence，validator prompt 单源 :101 行内纪律）"
 audit_face = "caps-gate 审计＋adopt 采认链（fail-closed pick）"
-token_scope = "零 GitHub 令牌：job 级与步级 GITHUB_TOKEN:\"\"/GH_TOKEN:\"\" 双显式置空（team.yml:1390-1391/:1502-1503）＋BYOM 三件＋FACTORY_API_KEY（team.yml:1463/:1501，会话模型面）。全链唯一零 GitHub 权限席"
+token_scope = "零 GitHub 令牌：job 级与步级 GITHUB_TOKEN:\"\"/GH_TOKEN:\"\" 双显式置空（team.yml:1401-1402/:1513-1514）＋BYOM 三件＋FACTORY_API_KEY（team.yml:1512，会话模型面）。全链唯一零 GitHub 权限席"
 
 [seat.validator.budgets]
 droid_wall_sec = 480
@@ -358,7 +358,7 @@ callers = { internal = ["worker2（plan-v2 矩阵）", "assemble（final 卡）"
 [seat.replan.authorization]
 governance_face = "受保护路径面（同全席基线）"
 audit_face = "caps-gate 审计＋死因叙事证据链审计（narrative-without-evidence 判词）"
-token_scope = "会话步零 GitHub 令牌（GITHUB_TOKEN:\"\"/GH_TOKEN:\"\"，team.yml:2210-2211）＋BYOM 三件＋FACTORY_API_KEY（:2178/:2209）；落单步 GH_TOKEN=github.token（:2423）——两会话面拆门：v3 把「无 token 会话面」与「落单 GitHub 写面」拆为两个子门分别授权（现状同 job 混合=多出的门，§3.4 收口）"
+token_scope = "会话步零 GitHub 令牌（GITHUB_TOKEN:\"\"/GH_TOKEN:\"\"，team.yml:2221-2222）＋BYOM 三件＋FACTORY_API_KEY（:2220）；落单步 GH_TOKEN=github.token（:2434）——两会话面拆门：v3 把「无 token 会话面」与「落单 GitHub 写面」拆为两个子门分别授权（现状同 job 混合=多出的门，§3.4 收口）"
 
 [seat.replan.budgets]
 droid_wall_sec = 480
@@ -413,8 +413,8 @@ probe_notes = "assemble 是全链最强 GitHub 写面集中席（PAT 写板＋PR
 # 升级为门清单授权＋机器执法（59 轮四问题④的结构化收编）。
 entry = [
     "validator/worker 会话内的 recorder 工具调用面（目标态：包装器按 [seat.recorder] 授权向会话注入 recorder 工具）",
-    "scripts/team.salvage_verdict（validator 面承载，team.yml:1515 现状）",
-    "scripts/team.worker_salvage（prep 机器兜底面，team.yml:1223-1226 现状）",
+    "scripts/team.salvage_verdict（validator 面承载，team.yml:1526 现状）",
+    "scripts/team.worker_salvage（prep 机器兜底面，team.yml:1226-1234 现状）",
 ]
 api = [
     { "scripts/team/salvage_verdict.py" = ["record_verdict", "read_salvage"] },

@@ -26,6 +26,8 @@ F2 骨架期口径（AGENTS.md 边界）：bare-droid-exec / wrapper-bypass 的
 守卫内部类型/键面损坏——任何形态都 exit 2，永不静默绿。
 
 性能口径：全树为文本面扫描（team.yml 4400 行＋声明行扫描），秒级完成。
+变更集模式声明判词真源＝diff 新增行（git show HEAD:<path> vs 工作区文本
+的 unified diff ＋号行；常驻声明行不自动满足——VAL-CI-001 round-1 收口）。
 
 用法：
     check_seat_caps.py                        # 全树执法（默认）
@@ -36,8 +38,10 @@ F2 骨架期口径（AGENTS.md 边界）：bare-droid-exec / wrapper-bypass 的
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -362,19 +366,56 @@ def validate_changeset(
     return errs
 
 
-def _declaration_in_changeset(changes: list[tuple[str, str]], root: Path, inline_text: str = "") -> bool:
+def _added_lines(root: Path, changes: list[tuple[str, str]]) -> list[str]:
+    """变更集 diff 新增行（声明判词真源：看这次变更带来什么，不看文件常驻面）。
+
+    变更集条目逐文件取「工作区文本减 HEAD 文本」的 diff 新增行；不可得
+    （路径缺席于 diff 面或读不出）＝该文件零新增行——常驻声明行不自动
+    满足本次变更集。临时子进程只读（git show 至 stdout，零写盘）。
+    """
+    added: list[str] = []
+    seen: set[str] = set()
+    for _status, path in changes:
+        if path in seen:
+            continue
+        seen.add(path)
+        old = ""
+        try:
+            old = subprocess.run(
+                ["git", "show", f"HEAD:{path}"],
+                cwd=str(root), capture_output=True, text=True, timeout=30,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            old = ""
+        new_path = root / path
+        try:
+            new = new_path.read_text(encoding="utf-8")
+        except OSError:
+            new = ""
+        diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))
+        added.extend(line for line in diff[2:] if line.startswith("+"))
+    return added
+
+
+def _declaration_in_added_lines(root: Path, changes: list[tuple[str, str]], inline_text: str = "") -> bool:
+    """声明行只认变更集 diff 新增行（或显式 --changes-text 内联面）。
+
+    迁移前真源是「变更后文件的磁盘常驻文本」——四个墙本体文件都常驻
+    声明行，导致未声明变更集恒假绿（VAL-CI-001 round-1 实证）。注释行
+    形态（``# wall-registry-change: true``）与内联面同字面采认。
+    """
     if WALL_REGISTRY_CHANGE_DECLARATION in inline_text:
         return True
-    for _status, path in changes:
-        p = root / path
-        if p.exists():
-            try:
-                for line in p.read_text(encoding="utf-8").splitlines():
-                    if line.strip().startswith("#") and WALL_REGISTRY_CHANGE_DECLARATION in line:
-                        return True
-            except OSError:
-                continue
+    for line in _added_lines(root, changes):
+        if line.startswith("+") and line[1:].strip().startswith("#") \
+                and WALL_REGISTRY_CHANGE_DECLARATION in line:
+            return True
     return False
+
+
+def _declaration_in_changeset(changes: list[tuple[str, str]], root: Path, inline_text: str = "") -> bool:
+    """兼容别名（F2 钉树调用面）：现真源＝diff 新增行。"""
+    return _declaration_in_added_lines(root, changes, inline_text)
 
 
 def run_full(root: Path) -> tuple[list[str], dict[str, Any]]:

@@ -129,7 +129,7 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 
 **7 席**：领班 lead、工人 worker、验收 validator、改计划 replan、备料 prep、装配 assemble、写板 recorder。
 
-- **写板席（recorder）**是目标态独立席：现状无独立 job，职能由两处承载——validator prompt 纪律（`team.yml:1526` build_validator_prompt 单源）＋prep 补卷器机器兜底（`team.yml:1234-1226` worker_salvage 接线区段）。立席=对「纪律缺席无报警」（四问题④）的结构化收编（§5.1 §7）。
+- **写板席（recorder）**是目标态独立席：现状无独立 job，职能由两处承载——validator prompt 纪律（`team.yml:1526` build_validator_prompt 单源）＋prep 补卷器机器兜底（`team.yml:1226-1234` worker_salvage 接线区段）。立席=对「纪律缺席无报警」（四问题④）的结构化收编（§5.1 §7）。
 - **二轮镜像**：worker2（`team.yml:2708`）/ prep2（`:3107`）/ validate2（`:3618`）/ revalidate2（`:4010`）为一轮对应席镜像，**门清单按一轮对应席同构适用**，差异点仅分支后缀 `-r2`、validate2 flips 翻案记账（`team.yml:3970`）。
 - **辅助面**：workers-wall-merge（`team.yml:862`）是无 droid 纯脚本合并 job，登记为工人席墙出口合并面，不占席位；env-check（`team.yml:37` 引用）是零号门（非席位），其凭证面收口归 §3.3 图外件⑤。
 
@@ -143,15 +143,15 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 
 **worker**（现状矩阵 `team.yml:503`，timeout 25m `:508`；会话**裸跑** `:599`——worker2 同款 `:2784`）——收口=收进包装器（§2.5），写目标=卡面 allowed 集合（F-1 载体，`team.yml:741` reset --soft 对比面）＋handoffs/status/delta 三路径；verdict.json/md 顶层孤儿路径不是本席制品，默认删（§3.2 件④）。令牌：会话步零 GH token（最小面维持），commit 步 github.token（`:710`）。**default-deny 声明：会话可写文件以卡面 allowed＋handoffs/status 为全集、可调工具以包装器白名单为全集、可持令牌以 token_scope 为全集——清单之外不存在；裸跑形态不是本席的门，是待废止越权形态。**
 
-**prep**（`team.yml:947`，纯脚本零 droid 零 BYOM；补卷接线 `:1223-1226`）——写面=候选分支＋补卷器 packs 缺失件；步级超时 600s/300s 入 budgets 键。**default-deny 声明：零 droid 会话、零 BYOM；可写面=候选分支＋packs 缺失件——清单之外不存在。**
+**prep**（`team.yml:947`，纯脚本零 droid 零 BYOM；补卷接线 `:1226-1234`）——写面=候选分支＋补卷器 packs 缺失件；步级超时 600s/300s 入 budgets 键。**default-deny 声明：零 droid 会话、零 BYOM；可写面=候选分支＋packs 缺失件——清单之外不存在。**
 
-**validator**（`team.yml:1393`；job 级与步级双 token 显式置空 `:1390-1391`/`:1502-1503`；包装 `:1534`，预算 480＋adopt 储备 120 `foreman_run_lib.py:46-47`）——全链唯一零 GitHub 权席；可写面=verdict 系列＋证据对象；可读面=证据包＋墙；预算四键实名（`droid_wall_sec`=480 包装器会话墙／`adopt_reserve_sec`=120 采认储备／`job_timeout_min`=15 job 墙（软超时公式基座＝平台 envelope，与单源契约切片 `job_wall_min=12` 同名异义已消除——基座另立键名，切片语义归 `default_budgets()` 单源）／`soft_timeout_sec`=500 体外哨兵线（=job 900s−400s）；480 vs 500 对偶语义与 job 墙对平见底稿 seat-gates §2.4 budgets 注；序约束 soft_timeout_sec ≥ droid_wall_sec＋adopt_reserve_sec 以 adopt 储备位于哨兵线之后的执行序成立——核清结论见 seat-gates §2.4 budgets 注）。**default-deny 声明：零 GitHub 写权；可写面=verdict 系列＋证据对象——清单之外不存在。**
+**validator**（`team.yml:1393`；job 级与步级双 token 显式置空 `:1401-1402`/`:1513-1514`；包装 `:1534`，预算 480＋adopt 储备 120 `foreman_run_lib.py:46-47`）——全链唯一零 GitHub 权席；可写面=verdict 系列＋证据对象；可读面=证据包＋墙；预算四键实名（`droid_wall_sec`=480 包装器会话墙／`adopt_reserve_sec`=120 采认储备／`job_timeout_min`=15 job 墙（软超时公式基座＝平台 envelope，与单源契约切片 `job_wall_min=12` 同名异义已消除——基座另立键名，切片语义归 `default_budgets()` 单源）／`soft_timeout_sec`=500 体外哨兵线（=job 900s−400s）；480 vs 500 对偶语义与 job 墙对平见底稿 seat-gates §2.4 budgets 注；序约束按执行序形态成立——soft_timeout_sec ≥ droid_wall_sec 恒真＋soft_timeout_sec＋adopt_reserve_sec ≤ job_timeout_min×60 总包络恒真，adopt 储备为会话步后独立计时步（加法形态 soft ≥ droid_wall＋adopt 对 validator 500<600 为假，核清留痕见 seat-gates §2.4 budgets 注））。**default-deny 声明：零 GitHub 写权；可写面=verdict 系列＋证据对象——清单之外不存在。**
 
-**replan**（`team.yml:2152`；包装 `:2405-2406`；落单步 `:2420-2423`）——**两会话面拆门**：现状「无 token 会话步（`:2210-2211`）与全权 issue 写落单步（`:2423` GH_TOKEN）同 job 混合」是多出的门，默认删后拆为「无 token 会话门＋落单写门」两个子门分别授权独立审计；死因叙事只能挂证据对象或取「未明」（§2.6）。**default-deny 声明：可写面=team-plan-v2.json＋拆门后独立授权的落单写；无证据不出因果结论——清单之外不存在，「未明」是唯一合法缺省。**
+**replan**（`team.yml:2152`；包装 `:2406-2416`；落单步 `:2431-2434`）——**两会话面拆门**：现状「无 token 会话步（`:2221-2222`）与全权 issue 写落单步（`:2434` GH_TOKEN）同 job 混合」是多出的门，默认删后拆为「无 token 会话门＋落单写门」两个子门分别授权独立审计；死因叙事只能挂证据对象或取「未明」（§2.6）。**default-deny 声明：可写面=team-plan-v2.json＋拆门后独立授权的落单写；无证据不出因果结论——清单之外不存在，「未明」是唯一合法缺省。**
 
 **assemble**（`team.yml:4411`，纯脚本零 droid；墙权威 pick `:4420`；PAT 写板单点 `:4431`→`:4441` project_state_write）——GitHub 写面=板面 PAT 单点＋PR create（`:4448`）＋issue 关闭/评论（`:4659`）三登记面；两令牌按写目标分面禁混用；human_stop（schema `:33`）消费门补齐（§2.3 probes）。**default-deny 声明：零 droid；写面=板面 PAT 单点＋PR＋issue 三登记面——清单之外不存在。**
 
-**recorder**（目标态立席；承载点 `team.yml:1526`/`:1223-1226`；D-2 封章粘性 `salvage_verdict.py:121` sealed）——可写面=verdict-partial（`salvage_verdict.py:18` PARTIAL_NAME）＋status 骨架＋补卷记录三路径；零跨席读、零 GitHub 写；**缺席（该写不写）不是豁免，是告警事件**（§5.2 INV-1/2）。**default-deny 声明：可写面=三路径——清单之外不存在。**
+**recorder**（目标态立席；承载点 `team.yml:1526`/`:1226-1234`；D-2 封章粘性 `salvage_verdict.py:121` sealed）——可写面=verdict-partial（`salvage_verdict.py:18` PARTIAL_NAME）＋status 骨架＋补卷记录三路径；零跨席读、零 GitHub 写；**缺席（该写不写）不是豁免，是告警事件**（§5.2 INV-1/2）。**default-deny 声明：可写面=三路径——清单之外不存在。**
 
 ### 2.3 与引擎 M-CAP 的对位表（7 席 × 键集满覆盖）
 
@@ -187,7 +187,7 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 | 3 | repo 全树读授权（会话默认全读） | lead | 锚件 2 §1 | 默认删；读面登记 state_reads |
 | 4 | verdict.json/md 顶层孤儿写路径 | worker | worker prompt 单源（checks 副产物自删纪律） | 默认删；包装器预授权不含＋探针判红（§3.2 件④） |
 | 5 | verify 步全仓 subprocess 无超时 | worker | 锚件 2 §2（verify 面） | 默认删；收口卡面 checks 白名单＋300s 步超时 |
-| 6 | 会话面与落单写面同 job 混合 | replan | `team.yml:2221-2211`（会话零 token）vs `:2423`（落单 GH_TOKEN） | 默认删；两会话面拆门（§2.2 replan） |
+| 6 | 会话面与落单写面同 job 混合 | replan | `team.yml:2221-2222`（会话零 token）vs `:2434`（落单 GH_TOKEN） | 默认删；两会话面拆门（§2.2 replan） |
 | 7 | 5 secrets 全量入 env-check 环境 | env-check（零号门） | `env-check.yml:82-86`（gate 步五注入）、`:238-240`（wall 步三件重复） | 默认删；按消费分离注入收口（§3.3 件⑤） |
 | 8 | 板面终态图外写入口（Item closed 自动化翻板） | assemble（板侧） | `docs/板面关单翻板-最小操作指引.md:12-14`（三单实测）、`:24`（repo 不可拦截结论） | 默认删的落点在板侧 Disable/终态选项改造（人工，呈裁清单 §8）；repo 侧配合=board_drift 终态一致性复核（§3.2 件①） |
 
@@ -289,7 +289,7 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 | worker | A 墙杀（裸跑 900s，exit 124/137 机器杀印）；B 落盘未遂（58-D hslconv 主型）；C 自崩 | delta 三字段机器分类（`write_worker_delta.py:45` classify_session_outcome；124/137→wall_killed）；补卷守卫四条件 ALL-of（`worker_salvage.py:13` docstring，fail-closed） | 部分 | 收进包装器＋体外执法（§2.5）；必死样本 SL-3 |
 | lead | 墙杀/计划残缺/越权写/门未过 | 包装器墙 patch＋stitch 退出码＋caps-gate `out-of-scope-write` | 部分（③无信号面——lead 会话写无机器守卫） | caps-gate 三探针；SL-1/SL-4b |
 | validator | 墙杀（协议致延迟落盘主型）/停滞/证据包破/判定残缺 | D-2 封章粘性（`salvage_verdict.py:45-47` D-2 seal 语义＋adoptable；粘性实码 `:121` sealed）＋红章判死（`validator_prompt_template.py:97` HARD RULE）＋manifest sha 门 | 部分（③缺席报警无 per-run 载体） | recorder_call_count 入墙＋缺席告警；SL-2 |
-| replan | 墙杀/**叙事违约**（脚本内置推断，四问题①）/落单违约/归责错位 | 死因只能取枚举＋证据强制（f1_rejected_machine_confirmed 只能由机器守卫记录构造）；钉子反转（r53c `:190-205` 现状钉子逐字断言→条件断言）；落单机器闸（`team.yml:2431-2423`） | 部分（②③缺口） | 钉子反转＋plan-v2 schema；SL-3b' |
+| replan | 墙杀/**叙事违约**（脚本内置推断，四问题①）/落单违约/归责错位 | 死因只能取枚举＋证据强制（f1_rejected_machine_confirmed 只能由机器守卫记录构造）；钉子反转（r53c `:190-205` 现状钉子逐字断言→条件断言）；落单机器闸（`team.yml:2423-2431`） | 部分（②③缺口） | 钉子反转＋plan-v2 schema；SL-3b' |
 | prep | 步级超时/merge 失败/守卫拒 | timeout 退出码 124＋git 退出码＋守卫四条件 | **有** | 守卫四条件接受失败矩阵测试（SL-5 倒影） |
 | assemble | pick 拒/板面写失败/翻板/收口残缺 | fail-closed pick（`team.yml:4442`）＋closeout 布尔（schema `:214`）＋board_drift 对账＋lint 收口断言 | 部分（③翻板无信号——板侧 blocked） | board_drift＋human_stop 消费门；SL-6/SL-7 |
 | recorder | **缺席**（逐件落盘缺席/承载会话死/封章缺席） | 包装器采样 recorder_call_count＋PARTIAL_NAME 落点存在性（`salvage_verdict.py:18`）＋sealed 粘性 | **无**（7 席唯一零信号席——四问题④正席） | 立席＋缺席即事件；SL-8a/RS-4 |
@@ -423,6 +423,6 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 
 ## 附A 锚清单与可解析断言
 
-本稿与六件锚件引用的全部 file:line 锚（测试仓约 130 处＋引擎仓约 50 处）登记于机器可读清单 `tests/fixtures/wall-v3/design-contract.json`（`anchors` 数组：文件/行号/解析判据/采样窗口），由 `tests/test_wall_v3_design_contract.py` 逐锚断言可解析（文件在、行号不越界、锚定行内容含预期关键词）。代表性锚快照（全表以 fixture 为准）：`team.yml:7`（v2.7.0 注记）、`:202-204`（lead 包装调用区段）、`:599`（worker 裸跑 900s）、`:1390-1391`（validator 双置空）、`:2259-2282`（死因推断段）、`:4431`（PAT 单点）；`env-check.yml:82-86/155-163/194-200/238-240`（凭证面四区段）；`droid.yml:25`/`droid-probe.yml:13`/`probe6.yml:10`（件③新增 BYOM 锚）；`salvage_verdict.py:45-47`（D-2 封章＋adoptable）；引擎（main@460922c 基准）`module-capabilities.toml:574`、`ci.yml:439/:458`（--changes 接线步）、`run_lead.sh:282/:286`、`hardening_baseline.py:1`、`exception-point-inventory.md:23`。运行态锚排除：`memory/log/2026-11-27-sessions.md:586`（memory-core 运行态，非契约面，只作四问题①证据指针）。
+本稿与六件锚件引用的全部 file:line 锚（测试仓约 130 处＋引擎仓约 50 处）登记于机器可读清单 `tests/fixtures/wall-v3/design-contract.json`（`anchors` 数组：文件/行号/解析判据/采样窗口），由 `tests/test_wall_v3_design_contract.py` 逐锚断言可解析（文件在、行号不越界、锚定行内容含预期关键词）。代表性锚快照（全表以 fixture 为准）：`team.yml:7`（v2.7.0 注记）、`:202-204`（lead 包装调用区段）、`:599`（worker 裸跑 900s）、`:1401-1402`（validator 双置空）、`:2270-2282`（死因推断段）、`:4453`（PAT 单点）；`env-check.yml:82-86/155-163/194-200/238-240`（凭证面四区段）；`droid.yml:25`/`droid-probe.yml:13`/`probe6.yml:10`（件③新增 BYOM 锚）；`salvage_verdict.py:45-47`（D-2 封章＋adoptable）；引擎（main@460922c 基准）`module-capabilities.toml:574`、`ci.yml:439/:458`（--changes 接线步）、`run_lead.sh:282/:286`、`hardening_baseline.py:1`、`exception-point-inventory.md:23`。运行态锚排除：`memory/log/2026-11-27-sessions.md:586`（memory-core 运行态，非契约面，只作四问题①证据指针）。
 
 **锚修正留痕**：底稿 failure-specs 附A 曾将 adoptable 语义行锚记为 `worker_salvage.py:47`，本稿总装实读裁决更正为 `salvage_verdict.py:45-47`（`final` is the D-2 seal 语义＋adoptable 判据；`worker_salvage.py:47` 实际是补卷产品清单行）——以本稿与 fixture 为准。

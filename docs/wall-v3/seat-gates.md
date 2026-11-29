@@ -14,7 +14,7 @@
 
 **7 席**：领班 lead、工人 worker、验收 validator、改计划 replan、备料 prep、装配 assemble、写板 recorder。
 
-- **写板席（recorder）**是目标态独立席位（任务书席位表含「写板」）。现状无独立 job，职能由两处承载：①validate 席 prompt 纪律（`team.yml:1526`，validator prompt 单源）；②prep 补卷器机器兜底（`team.yml:1234-1226`，salvage 接线）——口径见锚件 2 §0/§7。v3.0 把写板立为独立席位=对「纪律缺席无报警」（59 轮四问题④）的结构化收编。
+- **写板席（recorder）**是目标态独立席位（任务书席位表含「写板」）。现状无独立 job，职能由两处承载：①validate 席 prompt 纪律（`team.yml:1526`，validator prompt 单源）；②prep 补卷器机器兜底（`team.yml:1226-1234`，salvage 接线）——口径见锚件 2 §0/§7。v3.0 把写板立为独立席位=对「纪律缺席无报警」（59 轮四问题④）的结构化收编。
 - **二轮镜像口径**：worker2 / workers2-wall-merge / prep2 / validate2 / revalidate2 / revalidate2 是一轮对应席（worker / merge / prep / validate / revalidate）的镜像（锚件 2 §0）。**二轮席门清单按一轮对应席同构适用**，本件不重复出段；差异点（分支后缀 `-r2`、validate2 flips 翻案记账 `team.yml:3970`）随主设计稿总装入 §2 差异附录。
 - **辅助面**：workers-wall-merge（`team.yml:862`）是无 droid 纯脚本合并 job，登记为工人席的墙出口合并面，不占席位名额；env-check（`team.yml:37`）是零号门（非席位），其门清单随主设计稿总装单列（五 secrets 全量入环境的收口归 F3 图外件清零）。
 - **席位↔job 现状对位**（行号转引锚件 2 附表）：lead=`team.yml:52`、worker=`team.yml:503`（worker2=`:2708`）、prep=`team.yml:947`（prep2=`:3129`）、validate=`team.yml:1393`（revalidate=`:1790`、validate2=`:3640`、revalidate2=`:4032`）、replan=`team.yml:2152`、assemble=`team.yml:4411`。
@@ -249,7 +249,7 @@ probe_notes = "prep 是补卷器（根治第 1 层）与 evidence manifest 防�
 [seat.validator]
 entry = [
     ".github/workflows/team.yml:1393（validate job；needs.prep.result=='success'；revalidate 变体 :1779 哨兵 fail-closed 拒二次）",
-    "scripts/team/run_droid_session.py --role validator（team.yml:1545-1535）",
+    "scripts/team/run_droid_session.py --role validator（team.yml:1535-1545）",
 ]
 api = [
     "scripts/team.validator_prompt_template（prompt 单源，team.yml:1526）",
@@ -273,7 +273,7 @@ callers = { internal = ["replan（should_replan 投影输入）", "assemble（�
 [seat.validator.authorization]
 governance_face = "受保护路径面（同全席基线）＋证据包不可变面（judge only from the evidence，validator prompt 单源 :101 行内纪律）"
 audit_face = "caps-gate 审计＋adopt 采认链（fail-closed pick）"
-token_scope = "**零 GitHub 令牌**：job 级与步级 GITHUB_TOKEN:\"\"/GH_TOKEN:\"\" 双显式置空（team.yml:1401-1391/:1502-1503）＋BYOM 三件＋FACTORY_API_KEY（team.yml:1474/:1501，会话模型面）。全链唯一零 GitHub 权限席"
+token_scope = "**零 GitHub 令牌**：job 级与步级 GITHUB_TOKEN:\"\"/GH_TOKEN:\"\" 双显式置空（team.yml:1401-1402/:1513-1514）＋BYOM 三件＋FACTORY_API_KEY（team.yml:1512，会话模型面）。全链唯一零 GitHub 权限席"
 
 [seat.validator.budgets]
 droid_wall_sec = 480
@@ -290,8 +290,8 @@ job_timeout_min = 15
 # （体外监督者的外层哨兵线，=job 900s−400s，含收尾余量）。480 vs 500 两条墙各守
 # 一层：480 管会话步、500 管外层哨兵、120 管储备步，执行序见下方核清留痕。
 # —— 序约束核清留痕（三席对抗审 DS4-01 处置建议③，施工前清理 C1 落）——
-# 序约束：soft_timeout_sec ≥ droid_wall_sec ＋ adopt_reserve_sec（哨兵线必须覆盖
-# 会话墙＋采认储备，否则哨兵先于储备到期，adopt 被截断）。
+# 序约束（被质疑的原命题）：soft_timeout_sec ≥ droid_wall_sec ＋ adopt_reserve_sec
+# （哨兵线必须覆盖会话墙＋采认储备，否则哨兵先于储备到期，adopt 被截断）。
 # validator 现状 500 < 480＋120 的表面冲突核清结论：**不成立**——480s droid 墙
 # 只封顶会话步进程组（run_droid_session.py，包装器 T0 计时面），adopt 储备
 # adopt_reserve_sec=120 是会话步之后的独立 adopt 步（run_adopt_step.py，GNU
@@ -319,7 +319,7 @@ probe_notes = "validator 同时是证据对象构造权单源席（handoff-schem
 [seat.replan]
 entry = [
     ".github/workflows/team.yml:2152（replan job；墙 replan_gate.should_replan 投影）",
-    "scripts/team/run_droid_session.py --role replan（team.yml:2416-2406）",
+    "scripts/team/run_droid_session.py --role replan（team.yml:2406-2416）",
 ]
 api = [
     "scripts/team.attribution_reason（归因面，死因叙事按墙面事实分支）",
@@ -340,7 +340,7 @@ callers = { internal = ["worker2（plan-v2 矩阵）", "assemble（final 卡）"
 [seat.replan.authorization]
 governance_face = "受保护路径面（同全席基线）"
 audit_face = "caps-gate 审计＋死因叙事证据链审计（narrative-without-evidence 判词）"
-token_scope = "会话步零 GitHub 令牌（GITHUB_TOKEN:\"\"/GH_TOKEN:\"\"，team.yml:2221-2211）＋BYOM 三件＋FACTORY_API_KEY（:2178/:2209）；落单步 GH_TOKEN=github.token（:2423）——**两会话面拆门**：v2 把「无 token 会话面」与「落单 GitHub 写面」拆为两个子门分别授权（现状同 job 混合=多出的门，§3.4 收口）"
+token_scope = "会话步零 GitHub 令牌（GITHUB_TOKEN:\"\"/GH_TOKEN:\"\"，team.yml:2221-2222）＋BYOM 三件＋FACTORY_API_KEY（:2220）；落单步 GH_TOKEN=github.token（:2434）——**两会话面拆门**：v2 把「无 token 会话面」与「落单 GitHub 写面」拆为两个子门分别授权（现状同 job 混合=多出的门，§3.4 收口）"
 
 [seat.replan.budgets]
 droid_wall_sec = 480
@@ -410,7 +410,7 @@ probe_notes = "assemble 是全链最强 GitHub 写面集中席（PAT 写板＋PR
 entry = [
     "validator/worker 会话内的 recorder 工具调用面（目标态：run_droid_session 包装器按 [seat.recorder] 授权向会话注入 recorder 工具）",
     "scripts/team.salvage_verdict（validator 面承载，team.yml:1526 现状）",
-    "scripts/team.worker_salvage（prep 机器兜底面，team.yml:1234-1226 现状）",
+    "scripts/team.worker_salvage（prep 机器兜底面，team.yml:1226-1234 现状）",
 ]
 api = [
     { "scripts/team/salvage_verdict.py" = ["record_verdict", "read_salvage"] },
@@ -501,7 +501,7 @@ M-CAP 门清单段：`docs/specs/module-capabilities.toml:574`（`[module.M-CAP]
 | validator | `team.yml:1393`＋`:1534-1535` 包装 | 同构收编 | — |
 | replan | `team.yml:2152`＋`:2405-2406` 包装 | 同构收编 | — |
 | assemble | `team.yml:4411` 纯脚本 | 同构收编 | — |
-| recorder | 无独立 job（`:1515`/`:1223-1226` 承载） | 缺门补齐 | 补齐方案=立席（§2.7），entry=承载席会话内的 recorder 工具授权面 |
+| recorder | 无独立 job（`:1526`/`:1226-1234` 承载） | 缺门补齐 | 补齐方案=立席（§2.7），entry=承载席会话内的 recorder 工具授权面 |
 
 **api（可 import 面/可用工具）**
 
@@ -628,7 +628,7 @@ M-CAP 门清单段：`docs/specs/module-capabilities.toml:574`（`[module.M-CAP]
 | 3 | repo 全树读授权（会话默认全读） | lead | 同 1 | **默认删**；读面登记 state_reads |
 | 4 | verdict.json/md 顶层孤儿写路径 | worker | worker prompt 单源（checks 副产物自删纪律） | **默认删**；包装器预授权不含＋探针判红（F3 收编） |
 | 5 | verify 步全仓 subprocess 无超时 | worker | 锚件 2 §2（verify 面） | **默认删**；收口卡面 checks 白名单＋300s 步超时 |
-| 6 | 会话面与落单写面同 job 混合 | replan | `team.yml:2221-2211` vs `:2423` | **默认删**；拆门（§2.5） |
+| 6 | 会话面与落单写面同 job 混合 | replan | `team.yml:2221-2222` vs `:2434` | **默认删**；拆门（§2.5） |
 | 7 | 5 secrets 全量入 env-check 环境 | env-check（零号门） | `env-check.yml:82-86` 五注入行 | **默认删**；按席位差异 scope 收口（F3） |
 | 8 | 板面终态图外写入口（Item closed 自动化） | assemble（板侧） | `docs/板面关单翻板-最小操作指引.md` | repo 侧无写点可拦（专档结论原文）——**默认删**的落点在板侧 Disable/终态选项改造（人工操作面，呈裁清单随主设计稿）；repo 侧配合=终态一致性复核门（F3/F4 承载） |
 
@@ -694,7 +694,7 @@ worker job（team.yml worker 步改造）
 |---|---|---|---|
 | ①工具白名单注入 | `api`＋`local_uses` | droid 会话 tools 白名单（卡面工具集；Write/Edit 是否入列随卡面 artifacts 授权） | run_lead.sh:67 `LEAD_ENABLED_TOOLS` 白名单形制（引擎锚 `src/infra_core/engine/droid_review/run_lead.sh:67`） |
 | ②写目标预授权 | `artifacts`（op=workspace-write 面） | F-1 allowed 集合（卡面文件＋handoffs/status 三路径）；越界写实时拒绝（事中守卫，非现行 commit 步事后守卫） | F-1 判词化（out-of-scope-write） |
-| ③令牌 scope 最小化 | `authorization.token_scope` | 环境注入最小集：会话步零 GH_TOKEN（维持现状最小）；commit 步才挂 contents:write | validator 双置空形制（对位 `team.yml:1513-1503`） |
+| ③令牌 scope 最小化 | `authorization.token_scope` | 环境注入最小集：会话步零 GH_TOKEN（维持现状最小）；commit 步才挂 contents:write | validator 双置空形制（对位 `team.yml:1503-1513`） |
 
 生成纪律：包装器生成的会话配置落 `session-config.json`（内容含预算/白名单/写目标/令牌面四节），caps-gate 对平测试断言「会话配置与门清单逐键一致」——配置漂移即红。**包装器即执法点**：预算（本节）、白名单（①）、写边界（②）、令牌（③）四面的执法动作都发生在包装器进程内，会话本体无任何自授途径。
 
