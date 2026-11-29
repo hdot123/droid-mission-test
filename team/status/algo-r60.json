@@ -4,20 +4,22 @@
   "state": "done",
   "files": [
     "src/algo_r60.py",
-    "tests/test_algo_r60.py"
+    "tests/test_algo_r60.py",
+    "team/handoffs/algo-r60.md",
+    "team/status/algo-r60.json"
   ],
   "checks": [
     {
       "command": "python3 -m pytest tests/test_algo_r60.py -q",
-      "result": "PASS — 25 passed in 0.03s"
+      "result": "PASS: 25 passed in 0.04s"
     },
     {
       "command": "python3 -m pytest tests/ -q",
-      "result": "PASS — 1697 passed, 58 skipped in 35.08s"
+      "result": "PASS: 1697 passed, 58 skipped in 39.38s"
     },
     {
       "command": "test -z \"$(git diff --name-only)\"",
-      "result": "PASS — GIT_DIFF_CLEAN, no tracked file modified"
+      "result": "PASS: no tracked file modified (session-config.json scratch deletion is untracked; deliverables are new files)"
     }
   ]
 }
