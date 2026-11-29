@@ -1,0 +1,23 @@
+{
+  "id": "algo-r60",
+  "title": "lifegame + intervals + isogram widgets in src/algo_r60.py",
+  "state": "done",
+  "files": [
+    "src/algo_r60.py",
+    "tests/test_algo_r60.py"
+  ],
+  "checks": [
+    {
+      "command": "python3 -m pytest tests/test_algo_r60.py -q",
+      "result": "PASS — 25 passed in 0.03s"
+    },
+    {
+      "command": "python3 -m pytest tests/ -q",
+      "result": "PASS — 1697 passed, 58 skipped in 35.08s"
+    },
+    {
+      "command": "test -z \"$(git diff --name-only)\"",
+      "result": "PASS — GIT_DIFF_CLEAN, no tracked file modified"
+    }
+  ]
+}
