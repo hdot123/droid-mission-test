@@ -211,9 +211,30 @@ def run_session(
     wall_override_sec: int | None,
     enable_heartbeat: bool,
 ) -> int:
+    # F3 worker-seat caps face: refuse-to-launch gate (exit 2, session never
+    # starts) + session config generation + post-session out-of-scope-write
+    # verdict. Lead/validator/replan keep their existing shape unchanged.
+    # FOREMAN_RUN_PATCH 门先于 preflight：被拒启的会话不产生任何生成物
+    # （session-config.json 等只属于将要真正启动的会话）。
     if os.environ.get(FOREMAN_RUN_PATCH_ENV) != "1":
         print(f"{FOREMAN_RUN_PATCH_ENV}=1 required for foreman droid session", file=sys.stderr)
         return 2
+    worker_enforcement = role == "worker"
+    worker_config: dict | None = None
+    worker_t0 = 0.0
+    if worker_enforcement:
+        import run_worker_session
+
+        try:
+            worker_config = run_worker_session.worker_preflight(
+                run_worker_session.default_caps_path(),
+                role,
+                prompt_file,
+            )
+        except run_worker_session.WorkerRefuseLaunch as exc:
+            print(f"worker-session refuse: {exc}", file=sys.stderr)
+            return 2
+        worker_t0 = time.time()
     if not prompt_file.is_file():
         print(f"prompt file missing: {prompt_file}", file=sys.stderr)
         return 2
@@ -272,6 +293,13 @@ def run_session(
 
     completed: subprocess.CompletedProcess[str] | None = None
     stderr_text = ""
+    env = None
+    if worker_enforcement and worker_config is not None:
+        # 令牌 scope 最小化：worker 会话子进程零 GitHub 令牌（门清单
+        # authorization 登记事实的机器化注入面）。
+        env = dict(os.environ)
+        for token in worker_config["token_policy"]["session_zeroed"]:
+            env[token] = ""
     try:
         with stream_out.open("w", encoding="utf-8") as stream_f:
             if use_popen:
@@ -280,6 +308,7 @@ def run_session(
                     stdout=stream_f,
                     stderr=subprocess.PIPE,
                     text=True,
+                    env=env,
                 )
                 _, stderr_text = proc.communicate()
             else:
@@ -288,6 +317,7 @@ def run_session(
                     stdout=stream_f,
                     stderr=subprocess.PIPE,
                     text=True,
+                    env=env,
                 )
                 stderr_text = completed.stderr or ""
     finally:
@@ -309,6 +339,26 @@ def run_session(
     if stderr_text:
         print(stderr_text, file=sys.stderr)
 
+    if worker_enforcement and worker_config is not None:
+        # 越界写判红（out-of-scope-write 的包装器机器面）：会话窗口内写入
+        # 工作区而目标不在登记面/卡面集合内——干净会话据此判 exit 1；墙杀
+        # 会话保持 124 证据通道不翻判（delta 分类器消费原退出码）。
+        # 翻判在出口台账落盘之前：worker-exit.txt 必须记录判红后的退出码
+        # （台账先写 0 再翻会把违约会话记成 clean——出口证据面失真）。
+        import run_worker_session
+
+        flagged = run_worker_session.detect_out_of_scope_writes(
+            worker_config["write_face"],
+            Path.cwd(),
+            t0=worker_t0,
+            excluded=[stream_out, exit_out, prompt_file,
+                      Path(run_worker_session.SESSION_CONFIG_NAME)],
+        )
+        for rel in flagged:
+            print(f"worker-session verdict: {run_worker_session.RULE_OUT_OF_SCOPE_WRITE}: "
+                  f"write outside registered face: {rel}", file=sys.stderr)
+        if flagged and exit_code == 0:
+            exit_code = 1
     exit_out.parent.mkdir(parents=True, exist_ok=True)
     exit_out.write_text(f"{exit_code}\n", encoding="utf-8")
     if wall_path.is_file() and segment_gate_forced_exit is None:

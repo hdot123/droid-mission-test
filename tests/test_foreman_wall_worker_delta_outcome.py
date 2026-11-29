@@ -694,7 +694,12 @@ def test_worker_session_step_captures_exit_code_as_output():
     # job-level failure conclusion on a wall kill is unchanged
     assert 'exit "${DROID_EXIT:-0}"' in chunk
     assert "set -o pipefail" in chunk
-    assert "timeout --signal=TERM --kill-after=30s 900s" in chunk
+    # F3: the bare `timeout …900s droid exec` form is abolished — the
+    # session goes through the run_droid_session.py wrapper (--role worker)
+    # and the wall budget comes from the caps registry, not a literal.
+    assert "timeout --signal=TERM --kill-after=30s 900s" not in chunk
+    assert "run_droid_session.py" in chunk
+    assert "--role worker" in chunk
 
 
 def test_worker2_session_step_captures_exit_code_as_output():

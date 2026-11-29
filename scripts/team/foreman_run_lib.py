@@ -1,4 +1,7 @@
-"""ForemanRun wall: init, patch merge, schema validation (v2.7)."""
+"""ForemanRun wall: init, patch merge, schema validation (v2.7).
+
+# wall-registry-change: true
+"""
 from __future__ import annotations
 
 import copy
@@ -51,7 +54,12 @@ def default_budgets() -> dict[str, Any]:
                 "output_contract": "plan_v2_json",
             },
             "worker": {
-                "droid_wall_sec": 900,
+                # 执法墙真源＝foreman-caps.v1.toml [seat.worker.budgets]
+                # .droid_wall_sec（budget_resolve.droid_wall_sec worker 分支
+                # 经 run_worker_session.registry_wall_sec 读，wall-registry-
+                # change 通道改值）；本切片留账面投影位但不再承载执法值，
+                # session_outcome 归类只读 role 名。
+                "droid_wall_sec": None,
                 "job_wall_min": 25,
                 "output_contract": "handoff_bundle",
             },

@@ -1,25 +1,52 @@
 name: Foreman wall contract (v2.7)
 
-# Read-only CI: schema + machine gates. Does not trigger team.yml.
+# Read-only CI: schema + machine gates + wall-v3 skeleton face + caps-gate.
+# Does not trigger team.yml.
+# wall-registry-change: true
 
 on:
   push:
     branches: [main, 'cursor/**']
   pull_request:
     branches: [main, 'cursor/**']
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 jobs:
   foreman-wall-contract:
     name: foreman-run.v1 contract tests
+    # 两腿同面：push 恒跑 ∨ same-source PR（fork PR 不在此门执行面内）。
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
-      - name: Schema + contract pytest
-        run: pytest tests/test_foreman_wall_contract.py tests/test_foreman_wall_failure_paths.py tests/test_foreman_wall_death_matrix.py tests/test_foreman_wall_worker_delta_outcome.py tests/test_gh_project_parse_contract.py tests/test_budget_slice_batch3.py tests/test_validate_step_workdir_smoke.py tests/test_adopt_session_outcome_w12.py tests/test_workflow_w11_derive_chain_decouple.py tests/test_workflow_workers_merge_wall_sync_decouple.py -q
+      - name: Install dev requirements
+        run: pip install -r requirements-dev.txt
+      - name: Schema + contract pytest (foreman wall + wall-v3 skeleton face)
+        # wall-v3 延迟出数链第一环：payload 落已知登记路径
+        # tests/fixtures/wall-v3/latency.json（旗标语义见
+        # tests/test_wall_v3_must_die.py；接线锁＋变异负对照见
+        # tests/test_caps_ci_wiring.py）。
+        env:
+          WALL_V3_LATENCY_WRITE: "1"
+        run: pytest tests/test_foreman_wall_contract.py tests/test_foreman_wall_failure_paths.py tests/test_foreman_wall_death_matrix.py tests/test_foreman_wall_worker_delta_outcome.py tests/test_gh_project_parse_contract.py tests/test_budget_slice_batch3.py tests/test_validate_step_workdir_smoke.py tests/test_adopt_session_outcome_w12.py tests/test_workflow_w11_derive_chain_decouple.py tests/test_workflow_workers_merge_wall_sync_decouple.py tests/test_wall_v3_budget_keys.py tests/test_seat_caps_contract.py tests/test_worker_wrapper.py tests/test_session_supervisor.py tests/test_wall_v3_must_die.py tests/test_caps_ci_wiring.py tests/test_team_yml_anchor_lock.py -q
+      # wall-v3 延迟出数链第二环：上传上一步落盘的延迟 payload（恒跑、
+      # 无条件门、payload 缺席即红——零静默绿）。
+      - name: Upload enforcement latency profile (wall-v3, always-on)
+        uses: actions/upload-artifact@v4
+        with:
+          name: wall-v3-enforcement-latency
+          path: tests/fixtures/wall-v3/latency.json
+          if-no-files-found: error
       - name: Workflow foreman lint
         run: python3 scripts/team/lint_workflow_foreman.py
       - name: Workflow wall exit lint (batch-2)
@@ -30,3 +57,52 @@ jobs:
         run: python3 scripts/team/lint_workflow_budgets.py
       - name: Workflow needs lint (declared-output wiring)
         run: python3 scripts/team/lint_workflow_needs.py
+      - name: Caps-gate seat-caps guard (full tree, always-on)
+        run: python3 scripts/team/check_seat_caps.py
+      # Caps-gate PR 变更集守卫（VAL-CI-001 round-2 收口，PR only）：PR diff
+      # base...HEAD 新增行落盘 RUNNER_TEMP 后喂 --pr-diff——已提交的未声明
+      # 墙本体变更在此判红（全树模式不执法声明判词；push 腿全树步兜底）。
+      # 声明双通道（round-3 收口）：①PR body 含声明字样 → --changes-text
+      # "$PR_BODY" 全局通道（守卫既有通道，round-3 实测有效；旧 raw 行前置
+      # 废止——守卫只读 + 行，前置行到不了判词）；②文件内 per-face 声明
+      # （每个被触登记面文件的 + 行各须有声明行）。两通道语义见守卫
+      # docstring；步骤 shell 零 if 零 continue-on-error 零掩蔽。
+      # base ref 不可解析时回退 PR 事件 base sha，三点 merge-base 语义不变。
+      # round-6 变更集声明（步壳改形批次）：
+      # wall-registry-change: true
+      - name: Caps-gate changeset guard (PR only)
+        if: github.event_name == 'pull_request'
+        env:
+          # github.token 表达式（非 secrets-*-* 展开面）——全树展开行口径不变
+          # （TestKeyLedgerFullTreeScan 基线锁；本步只读 PR body，token 权限=仓库内只读）。
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          CHANGES_DIFF="$RUNNER_TEMP/caps-gate-pr.diff"
+          if git rev-parse --verify --quiet "origin/${{ github.base_ref }}" >/dev/null; then
+            git diff "origin/${{ github.base_ref }}...HEAD" > "$CHANGES_DIFF"
+          else
+            git diff "${{ github.event.pull_request.base.sha }}...HEAD" > "$CHANGES_DIFF"
+          fi
+          PR_BODY="$(gh pr view "${{ github.event.pull_request.number }}" --json body --jq '.body')"
+          python3 scripts/team/check_seat_caps.py --pr-diff "$CHANGES_DIFF" --changes-text "$PR_BODY"
+
+  # 聚合门禁（照引擎 ci-ok 形制，命名契约勿改）：needs 收口守卫位，
+  # 判定只认 success——skip/掩蔽腿永不放行，红逐级上传至不可合。
+  ci-ok:
+    name: ci-ok
+    needs:
+      - foreman-wall-contract
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Check all required jobs (success-only)
+        run: |
+          set -euo pipefail
+          FAILED=0
+          echo "Checking foreman wall gates..."
+          [[ "${{ needs.foreman-wall-contract.result }}" == "success" ]] || { echo "FAIL: foreman-wall-contract"; FAILED=1; }
+          if [[ "$FAILED" -eq 1 ]]; then
+            exit 1
+          fi
+          echo "ci-ok: foreman wall gates all success"

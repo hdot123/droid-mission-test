@@ -595,8 +595,18 @@ jobs:
           # F1: capture the session's own exit code (GNU timeout exit 124 =
           # 900s wall kill) for the delta step, then re-exit with it so the
           # job-level conclusion keeps failing on a killed session.
+          # F3 worker-seat wrapper: one entry — run_droid_session.py --role
+          # worker. The wall budget comes from the caps registry
+          # (foreman-caps.v1.toml [seat.worker.budgets]) — never a workflow
+          # literal; the worker caps face in run_worker_session.py generates
+          # session config (tool allowlist, write face, token scope) and
+          # refuses to launch on any missing key (fail-loud, exit 2).
           set +e
-          timeout --signal=TERM --kill-after=30s 900s ~/.local/bin/droid exec --auto high -m "custom:DeepSeek-V4.1-Flash-Go" --output-format stream-json "$(cat worker-prompt.txt)" | tee worker-stream.jsonl
+          FOREMAN_RUN_PATCH=1 PYTHONPATH=scripts/team python3 scripts/team/run_droid_session.py \
+            --wall foreman-run.json --role worker \
+            --prompt-file worker-prompt.txt \
+            --stream-out worker-stream.jsonl \
+            --exit-out worker-exit.txt | tee worker-stream.jsonl
           DROID_EXIT=$?
           echo "exit_code=${DROID_EXIT:-0}" >> "$GITHUB_OUTPUT"
           exit "${DROID_EXIT:-0}"
@@ -738,7 +748,8 @@ jobs:
           allowed = {norm(f) for f in proc["files"]}
           allowed |= {f"team/handoffs/{pid}.md", f"team/status/{pid}.json",
                       f"team/status/{pid}.checks-failed.marker"}
-          scratch = {"worker-prompt.txt", "worker-stream.jsonl"}
+          scratch = {"worker-prompt.txt", "worker-stream.jsonl",
+                     "worker-exit.txt", "session-config.json"}
           out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
                                capture_output=True, text=True).stdout
           changed = set()
@@ -2780,8 +2791,18 @@ jobs:
           # F1: capture the session's own exit code (GNU timeout exit 124 =
           # 900s wall kill) for the delta step, then re-exit with it so the
           # job-level conclusion keeps failing on a killed session.
+          # F3 worker-seat wrapper: one entry — run_droid_session.py --role
+          # worker. The wall budget comes from the caps registry
+          # (foreman-caps.v1.toml [seat.worker.budgets]) — never a workflow
+          # literal; the worker caps face in run_worker_session.py generates
+          # session config (tool allowlist, write face, token scope) and
+          # refuses to launch on any missing key (fail-loud, exit 2).
           set +e
-          timeout --signal=TERM --kill-after=30s 900s ~/.local/bin/droid exec --auto high -m "custom:DeepSeek-V4.1-Flash-Go" --output-format stream-json "$(cat worker-prompt.txt)" | tee worker-stream.jsonl
+          FOREMAN_RUN_PATCH=1 PYTHONPATH=scripts/team python3 scripts/team/run_droid_session.py \
+            --wall foreman-run.json --role worker \
+            --prompt-file worker-prompt.txt \
+            --stream-out worker-stream.jsonl \
+            --exit-out worker-exit.txt | tee worker-stream.jsonl
           DROID_EXIT=$?
           echo "exit_code=${DROID_EXIT:-0}" >> "$GITHUB_OUTPUT"
           exit "${DROID_EXIT:-0}"
@@ -2923,7 +2944,8 @@ jobs:
           allowed = {norm(f) for f in proc["files"]}
           allowed |= {f"team/handoffs/{pid}.md", f"team/status/{pid}.json",
                       f"team/status/{pid}.checks-failed.marker"}
-          scratch = {"worker-prompt.txt", "worker-stream.jsonl"}
+          scratch = {"worker-prompt.txt", "worker-stream.jsonl",
+                     "worker-exit.txt", "session-config.json"}
           out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
                                capture_output=True, text=True).stdout
           changed = set()

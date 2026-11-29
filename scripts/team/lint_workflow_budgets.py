@@ -40,17 +40,19 @@ def lint_team_yml(workflow: Path) -> list[str]:
     if configured.get("adopt_reserve_sec") != defaults.get("adopt_reserve_sec"):
         errs.append("init_wall validator adopt_reserve_sec drift vs default_budgets")
 
-    if BARE_DROID.search(text):
-        for hit in BARE_DROID.finditer(text):
-            ctx = text[max(0, hit.start() - 80) : hit.end() + 40]
-            if "worker" in ctx or "900s" in hit.group(0):
-                continue
-            if SESSION_RUNNER not in text[hit.start() : hit.start() + 400]:
-                errs.append(
-                    "bare droid exec for lead/validator/replan; use "
-                    f"{SESSION_RUNNER} with wall budgets"
-                )
-                break
+    # F3 worker/900s exemption abolished (wall-registry-change: true): the
+    # bare-droid form is red for every seat — worker/worker2 sessions go
+    # through run_worker_session.py (budgets come from the caps registry,
+    # never from a workflow literal).
+    for hit in BARE_DROID.finditer(text):
+        if SESSION_RUNNER not in text[hit.start() : hit.start() + 400] and (
+            "run_worker_session.py" not in text[hit.start() : hit.start() + 400]
+        ):
+            errs.append(
+                "bare droid exec in team.yml; wrap sessions in "
+                f"{SESSION_RUNNER} (worker seats: run_worker_session.py) with wall budgets"
+            )
+            break
 
     def _step_chunk(step_name: str) -> str:
         needle = f"name: {step_name}"
