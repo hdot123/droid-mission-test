@@ -23,8 +23,9 @@
 真死）三时点剖面由 supervisor.terminate_session_group 返回（fired_at/
 sentinel_at/dead_at），本族 N≥5 采样取上界；断言 L=T2−T0 ≤ 宽限＋SIGKILL
 完成期上界（合成式实读被测模块常量，非写死常数）。每次运行（CI 含）跑出
-新实测数；显式 WALL_V3_LATENCY_WRITE=1 时落 tests/fixtures/wall-v3/
-latency.json（登记面，形态由本文件锁）。
+新实测数；CI 形态显式 WALL_V3_LATENCY_WRITE=1 时落 tests/fixtures/
+wall-v3/latency.json（登记面，形态由本文件锁；workflow 侧 upload-artifact
+上传该已知路径——接线由 test_caps_ci_wiring.py 锁定＋变异负对照必红）。
 
 零网络零真树污染：桩进程 tmp 化＋扫描/探针/产物面全 tmp 化；autouse fin
 扫尾按登记 PID 杀组（只杀本族自启进程，形制沿 test_session_supervisor.py）。
@@ -530,8 +531,9 @@ class TestEnforcementLatency:
             "bound_sec": round(bound, 6),
             "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
-        # 默认落 tmp（运行即出数，不脏工作树）；显式 WALL_V3_LATENCY_WRITE=1
-        # 落登记面 tests/fixtures/wall-v3/latency.json（N≥5 采样上界在案）。
+        # 默认落 tmp（运行即出数，不脏工作树）；CI 形态显式
+        # WALL_V3_LATENCY_WRITE=1 落登记面 tests/fixtures/wall-v3/latency.json
+        # （N≥5 采样上界在案；workflow 侧 upload-artifact 上传该已知路径）。
         if os.environ.get("WALL_V3_LATENCY_WRITE") == "1":
             out = LATENCY_FIXTURE
             out.parent.mkdir(parents=True, exist_ok=True)

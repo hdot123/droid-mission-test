@@ -10,6 +10,9 @@
   照引擎 ci-ok 逐项判定形制）；
 - 触发面覆盖 push(main) 与 PR 双腿（opened/synchronize/reopened 至少在册）；
 - 接线面与守卫本体/登记面互相锁定：脚本或 caps TOML 缺席即红，防悬空接线；
+- 延迟出数链（VAL-MDIE-002 CI 面）：pytest 步 env 显式 WALL_V3_LATENCY_WRITE=1
+  （payload 落登记路径，无 -s 形态）＋ upload-artifact 步上传该已知路径；
+  两环均恒跑、零条件门、零 continue-on-error，卸步/卸旗标变异必红（R2-B2）；
 - 声明通道（wall-registry-change）语义有守卫判词执法：改登记面的变更集
   无声明行 → wall-registry-change-undeclared 判词红（负例走 --probe-root
   tmp 探针树＋--changes，零真树污染）。
@@ -46,6 +49,22 @@ SKELETON_TEST_FILES = (
 # 变更集声明标记（与守卫 WALL_REGISTRY_CHANGE_DECLARATION 同字面；
 # 变更集判词只认「# wall-registry-change: true」注释行形态）。
 DECLARATION_MARKER = "wall-registry-change: true"
+# 延迟出数链（wall-v3 VAL-MDIE-002 CI 面）：旗标名／登记路径／artifact 步。
+# 旗标语义登记面＝tests/test_wall_v3_must_die.py（WALL_V3_LATENCY_WRITE=1
+# 时 payload 落 LATENCY_FIXTURE 已知路径，无 -s 形态）；本锁只锁 CI 侧两环
+# 接线（env 旗标＋upload-artifact），变异负对照见
+# TestWiringLockMutationControls。
+LATENCY_FLAG = "WALL_V3_LATENCY_WRITE"
+LATENCY_FLAG_VALUE = "1"
+LATENCY_PAYLOAD_PATH = "tests/fixtures/wall-v3/latency.json"
+LATENCY_ARTIFACT_STEP_NAME = "Upload enforcement latency profile (wall-v3, always-on)"
+
+
+def _unquote(value: str) -> str:
+    """剥 YAML 标量引号（``"1"``/``'1'`` → ``1``）；非成对引号原样返回。"""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
 
 
 def _ci_text() -> str:
@@ -66,6 +85,11 @@ def _steps(job: str) -> list[dict[str, str]]:
     盲区收口（scrutiny round-1）：只保四键会让 step 级 continue-on-error
     断言结构上不可达（键永远不在 dict 里），块式 if 也漏检——本读取面
     必须让「掩蔽键在不在」本身可断言。run 块体（10+ 空格）不误入键集。
+    R2-B2 收口：块式 ``env:``/``with:`` 的续行映射键以 ``env.<NAME>``/
+    ``with.<key>`` 形态入 dict（标量引号剥除）——延迟旗标与 artifact
+    路径/失败形态必须在键面可见（「旗标在不在」本身可断言），剥旗标
+    变异才可判红。列表项融合键（``- name: X``，键与定界符同行）同样
+    8 列等效入面——此前 step 名结构性不可见，artifact 步点名锁不可达。
     """
     body = _job_block(_ci_text(), job)
     m = re.search(r"^    steps:\n(.*?)(?=^\S|\Z)", body, re.S | re.M)
@@ -80,13 +104,18 @@ def _steps(job: str) -> list[dict[str, str]]:
         step: dict[str, str] = {}
         lines = chunk.splitlines()
         for i, line in enumerate(lines):
+            # 列表项融合键（``- name: X``／``- uses: X``）归一为 8 列独立
+            # 键形后再走同一匹配面——10+ 空格块体仍不进键匹配。
+            fused = re.match(r"^      - ([A-Za-z-]+): (.*)$", line)
+            if fused:
+                line = f"        {fused.group(1)}: {fused.group(2)}"
             # 块式标量续行（10+ 空格，如 if: >- 的折行体）不进键匹配。
             if re.match(r"^          \S", line):
                 continue
             step_match = re.match(r"^        ([A-Za-z-]+): (.*)$", line)
             if step_match:
                 key = step_match.group(1)
-                value = step_match.group(2)
+                value = _unquote(step_match.group(2).strip())
                 if key in ("name", "run", "if", "uses", "continue-on-error") and key not in step:
                     if value in (">-", ">", "|", "|-") :
                         # 折叠/字面指示符＝值在续行——捕首个续行（块式可见面）。
@@ -105,12 +134,34 @@ def _steps(job: str) -> list[dict[str, str]]:
                     step[key] = (
                         nxt.strip() if nxt.startswith("          ") and nxt.strip() else "<block>"
                     )
+                if key in ("env", "with"):
+                    # 块式映射：续行（10+ 空格）的 NAME: value 以
+                    # env.<NAME>/with.<key> 形态逐条入 dict（映射面可见）。
+                    j = i + 1
+                    while j < len(lines):
+                        entry = re.match(r"^          ([A-Za-z_][A-Za-z0-9_-]*): (.*)$", lines[j])
+                        if not entry:
+                            break
+                        step[f"{key}.{entry.group(1)}"] = _unquote(entry.group(2).strip())
+                        j += 1
         out.append(step)
     return out
 
 
 def _caps_guard_steps() -> list[dict[str, str]]:
     return [s for s in _steps(GUARDS_JOB) if CAPS_GUARD_SCRIPT in str(s.get("run") or "")]
+
+
+def _pytest_step(steps: list[dict[str, str]]) -> dict[str, str]:
+    for step in steps:
+        run = str(step.get("run") or "")
+        if "pytest " in run and " -q" in run:
+            return step
+    raise AssertionError("pytest step missing from guards job")
+
+
+def _artifact_steps(steps: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [s for s in steps if str(s.get("uses") or "").startswith("actions/upload-artifact@")]
 
 
 def test_caps_guard_step_wired_exactly_once_and_full_tree() -> None:
@@ -208,12 +259,44 @@ class TestWiringLockMutationControls:
 
     锁强度自证：_steps() 读取面必须能看见 step 级 continue-on-error（含
     块式 if:）——掩蔽键注入守卫步后 caps-guard 切片必须非空即判红面。
+    R2-B2 出数链锁强度自证：卸 env 旗标／删 artifact 步／降 if-no-files-
+    found 形态的变异副本上，对应接线锁必须 AssertionError（变异必红）。
     """
+
+    @staticmethod
+    def _text_without_latency_flag() -> str:
+        return _ci_text().replace(
+            "        env:\n          WALL_V3_LATENCY_WRITE: \"1\"\n",
+            "",
+        )
+
+    @staticmethod
+    def _text_without_artifact_step() -> str:
+        return _ci_text().replace(
+            "      # wall-v3 延迟出数链第二环：上传上一步落盘的延迟 payload（恒跑、\n"
+            "      # 无条件门、payload 缺席即红——零静默绿）。\n"
+            "      - name: Upload enforcement latency profile (wall-v3, always-on)\n"
+            "        uses: actions/upload-artifact@v4\n"
+            "        with:\n"
+            "          name: wall-v3-enforcement-latency\n"
+            "          path: tests/fixtures/wall-v3/latency.json\n"
+            "          if-no-files-found: error\n",
+            "",
+        )
+
+    @staticmethod
+    def _text_with_if_no_files_found_silenced() -> str:
+        return _ci_text().replace(
+            "          if-no-files-found: error",
+            "          if-no-files-found: warn",
+        )
 
     def _steps_on_text(self, text: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
         probe = tmp_path / "foreman-wall-ci.yml"
         probe.write_text(text, encoding="utf-8")
-        import tests.test_caps_ci_wiring as mod
+        # 裸 pytest（CI 形态）下 repo 根不在 sys.path——import tests.* 会
+        # ModuleNotFoundError（R2-B1）；取当前已加载模块对象同效且免 seed。
+        mod = sys.modules[__name__]
 
         monkeypatch.setattr(mod, "CI_YML", probe, raising=False)
         return mod._steps(GUARDS_JOB)
@@ -249,12 +332,72 @@ class TestWiringLockMutationControls:
         assert "if" in guard[0], "block-form step-level if must be visible to the lock"
         assert "push" in str(guard[0].get("if")), "block-form if body must be captured"
 
+    def test_latency_flag_stripped_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """卸 env 旗标变异 → 出数链第一环锁必红（变异必红）。"""
+        text = self._text_without_latency_flag()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        self._steps_on_text(text, tmp_path, monkeypatch)
+        with pytest.raises(AssertionError, match="WALL_V3_LATENCY_WRITE"):
+            TestLatencyObservabilityWiring().test_pytest_step_exports_latency_write_flag()
+
+    def test_artifact_step_removed_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """删 upload-artifact 步变异 → 出数链第二环锁必红（变异必红）。"""
+        text = self._text_without_artifact_step()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        self._steps_on_text(text, tmp_path, monkeypatch)
+        with pytest.raises(AssertionError):
+            TestLatencyObservabilityWiring().test_artifact_step_uploads_latency_payload_unconditionally()
+
+    def test_if_no_files_found_silenced_must_be_red(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """if-no-files-found 降级 warn 变异 → 缺席即红锁必红（零静默绿）。"""
+        text = self._text_with_if_no_files_found_silenced()
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        self._steps_on_text(text, tmp_path, monkeypatch)
+        with pytest.raises(AssertionError, match="缺席必须红"):
+            TestLatencyObservabilityWiring().test_artifact_step_uploads_latency_payload_unconditionally()
+
 
 def test_workflow_carries_registry_change_declaration() -> None:
     """CI 载体自身是登记面：文件内必须带声明行（变更集判词的恒跑语境同款）。"""
     assert f"# {DECLARATION_MARKER}" in _ci_text(), (
         f"CI 载体缺声明行（'# {DECLARATION_MARKER}'）"
     )
+
+
+class TestLatencyObservabilityWiring:
+    """延迟出数链接线（wall-v3 VAL-MDIE-002 CI 面，R2-B2）。
+
+    选形制 a（artifact，读 workflow 现状后定）：pytest 步 env 显式
+    WALL_V3_LATENCY_WRITE=1 → payload 落登记路径（无 -s 形态）；
+    upload-artifact 步上传该已知路径，payload 缺席即红（if-no-files-found:
+    error）。两环恒跑接线锁＋变异负对照见 TestWiringLockMutationControls。
+    """
+
+    def test_pytest_step_exports_latency_write_flag(self) -> None:
+        """pytest 步必须 env 显式 WALL_V3_LATENCY_WRITE=1（出数链第一环）。"""
+        step = _pytest_step(_steps(GUARDS_JOB))
+        assert step.get(f"env.{LATENCY_FLAG}") == LATENCY_FLAG_VALUE, (
+            "pytest step must export WALL_V3_LATENCY_WRITE=1 "
+            "(latency payload onto the registered path; -s form not accepted)"
+        )
+
+    def test_artifact_step_uploads_latency_payload_unconditionally(self) -> None:
+        """upload-artifact 步恒跑上传登记路径 payload，缺席即红（第二环）。"""
+        steps = _steps(GUARDS_JOB)
+        matches = _artifact_steps(steps)
+        assert len(matches) == 1, f"upload-artifact 步应恰有 1 处（found {len(matches)}）"
+        step = matches[0]
+        assert step.get("name") == LATENCY_ARTIFACT_STEP_NAME, "artifact 步名漂移"
+        assert step.get("with.path") == LATENCY_PAYLOAD_PATH, "上传路径必须＝登记 payload 路径"
+        assert step.get("with.if-no-files-found") == "error", "payload 缺席必须红（零静默绿）"
+        assert "if" not in step, "artifact 步不得携带 step 级条件门"
+        assert not step.get("continue-on-error"), "artifact 步不得 continue-on-error"
+
+    def test_latency_fixture_path_is_wired_registration_face(self) -> None:
+        """登记路径形态锁由必死样本族承载（同路径双面咬合，防各自漂移）。"""
+        must_die = (REPO_ROOT / "tests" / "test_wall_v3_must_die.py").read_text(encoding="utf-8")
+        assert LATENCY_PAYLOAD_PATH in must_die, "登记路径未在必死样本族登记面在案"
+        assert LATENCY_FLAG in must_die, "旗标名未在必死样本族登记面在案"
 
 
 # ---------------------------------------------------------------------------
