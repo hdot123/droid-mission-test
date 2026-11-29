@@ -396,26 +396,46 @@ class TestIntegratedChain:
         """全链咬合：包装器 preflight→监督者杀链→哨兵→产物门，同一 run_dir。
 
         数据贯通（B7 修复面）：监督者的 deadline/grace 全部吃 preflight 返回
-        的真实会话配置（tmp 探针门清单小值预算），非测试字面量；杀链走生产
-        执法路径 terminate_session_group（真 terminate_session_group 被观测，
-        哨兵/组信号/确认窗与生产同一实现）。删任何一环本样本即断。
+        的真实会话配置（tmp 探针门清单小值预算），非测试字面量——探针值取
+        正常正整数（0 是 falsy，读数面会退回回退值，预算脱钩配置＝B7 缺陷
+        形态），监督基座读数走生产读者 session_deadline_sec（与包装器同源
+        无双轨），并与返回配置交叉对质。负对照：改探针 TOML 值必须同步动
+        基座读数与监督记录的 deadline_sec——预算不经配置承载（falsy 触发
+        或 or 测试回退）必红。杀链走生产执法路径 terminate_session_group
+        （真 terminate_session_group 被观测，哨兵/组信号/确认窗与生产同一
+        实现）。删任何一环本样本即断。
         """
         monkeypatch.chdir(tmp_path)
         prompt = tmp_path / "worker-prompt.txt"
         prompt.write_text("probe", encoding="utf-8")
-        # 探针门清单：worker 带小值预算（soft=0.15s 作监督超时基座）——
-        # 配置从包装器 preflight 读出，链路时序断言消费这份真实配置。
+        # 探针门清单：worker 带小值正常正预算（探针值 2s 作监督超时基座）——
+        # 0 等 falsy 值会让读数面静默回退（session_deadline_sec 对非正 int
+        # 不认 soft 走 droid 墙回退；`or` 回退同形态），预算脱钩配置＝B7
+        # 缺陷形态，预算必须以正常正值承载。配置从包装器 preflight 读出，
+        # 链路时序断言消费这份真实配置。
         with open(CAPS_PATH, "rb") as fh:
             caps = tomllib.load(fh)
-        caps["seat"]["worker"]["budgets"]["soft_timeout_sec"] = 0
+        caps["seat"]["worker"]["budgets"]["soft_timeout_sec"] = 2
         caps["seat"]["worker"]["budgets"]["droid_wall_sec"] = 1
         probe_caps = tmp_path / "probe-caps.toml"
         probe_caps.write_text(_mini_toml(caps), encoding="utf-8")
         # 第一环（包装器）：探针门清单面上 preflight 通过＝链路入口咬合；
-        # 预算数值取自返回配置（非字面量）。
+        # 预算数值取自返回配置（非字面量）。监督基座读数走生产读者
+        # session_deadline_sec（soft 优先、非正/缺席回退 droid 墙——与
+        # 包装器同源无双轨），并与返回配置交叉对质（值承载面一致性）；
+        # preflight 落盘的会话配置生成物必须真实在案（手造 dict 无此件
+        # ——包装器环被抽走本样本即断）。
         config = run_worker_session.worker_preflight(probe_caps, "worker", prompt)
-        assert config["budgets"]["soft_timeout_sec"] == 0
-        deadline = float(config["budgets"]["soft_timeout_sec"]) or SAMPLE_DEADLINE_SEC
+        assert config["budgets"]["soft_timeout_sec"] == 2
+        config_path = config.get("session_config_path")
+        assert config_path and Path(config_path).is_file(), (
+            "preflight must persist the session config it returns"
+        )
+        deadline = supervisor.session_deadline_sec(probe_caps, "worker")
+        assert float(config["budgets"]["soft_timeout_sec"]) == deadline, (
+            "supervisor base must read the same budget the wrapper carried"
+        )
+        assert deadline > 0, "probe budget must be load-bearing (no falsy fallback)"
         grace = SAMPLE_GRACE_SEC
         # 第二环（监督者）：生产杀路径实打（terminate_session_group 被观测）；
         # 第三环（哨兵）时点有序。
@@ -450,6 +470,38 @@ class TestIntegratedChain:
         ok, why = supervisor.products_acceptable(run_dir)
         assert not ok and supervisor.RULE_SENTINEL_ON_FILE in why
         _assert_group_dead(pidfile)
+        # 负对照（配置承载证明）：改探针 TOML 的 soft 值 → 三个生产读数
+        # （监督基座 session_deadline_sec、包装器返回配置、preflight 落盘
+        # 生成物）必须全部随动。探针值若经测试字面量或 falsy-or 回退顶包
+        # （B7 缺陷形态），改 TOML 读数纹丝不动 → 本负对照红。
+        caps["seat"]["worker"]["budgets"]["soft_timeout_sec"] = 3
+        probe_caps.write_text(_mini_toml(caps), encoding="utf-8")
+        assert supervisor.session_deadline_sec(probe_caps, "worker") == 3
+        nc_config = run_worker_session.worker_preflight(probe_caps, "worker", prompt)
+        assert nc_config["budgets"]["soft_timeout_sec"] == 3
+        with open(nc_config["session_config_path"], encoding="utf-8") as fh:
+            assert json.load(fh)["budgets"]["soft_timeout_sec"] == 3, (
+                "persisted session config must carry the probe TOML value"
+            )
+        nc_pidfile = tmp_path / "cross-nc.pid"
+        pidfiles.append(nc_pidfile)
+        nc_cmd = [str(PY), "-c", STUB_SRC, str(nc_pidfile), str(STUB_BACKSTOP_SEC)]
+        nc_run_dir = tmp_path / "run-cross-nc"
+        nc_code = supervisor.supervise_session(
+            nc_cmd,
+            run_dir=nc_run_dir,
+            deadline_sec=supervisor.session_deadline_sec(probe_caps, "worker"),
+            grace_sec=grace,
+        )
+        assert observed.get("called") is True, "kill chain must go through the production terminate path"
+        assert nc_code == 1
+        nc_record = supervisor.read_outcome(nc_run_dir)
+        assert nc_record is not None and nc_record["deadline_sec"] == 3, (
+            "record deadline must be carried by the probe TOML value"
+        )
+        ok2, why2 = supervisor.products_acceptable(nc_run_dir)
+        assert not ok2 and supervisor.RULE_SENTINEL_ON_FILE in why2
+        _assert_group_dead(nc_pidfile)
 
 
 # ---------------------------------------------------------------------------

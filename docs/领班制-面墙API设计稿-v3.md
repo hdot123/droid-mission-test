@@ -133,7 +133,7 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 - **二轮镜像**：worker2（`team.yml:2708`）/ prep2（`:3107`）/ validate2（`:3618`）/ revalidate2（`:4010`）为一轮对应席镜像，**门清单按一轮对应席同构适用**，差异点仅分支后缀 `-r2`、validate2 flips 翻案记账（`team.yml:3970`）。
 - **辅助面**：workers-wall-merge（`team.yml:862`）是无 droid 纯脚本合并 job，登记为工人席墙出口合并面，不占席位；env-check（`team.yml:37` 引用）是零号门（非席位），其凭证面收口归 §3.3 图外件⑤。
 
-**现状对位行号**（全部实读核实）：lead=`team.yml:52`、worker=`:503`（裸跑 `:599`）、prep=`:936`、validate=`:1382`（双 token 置空 `:1390-1391`/`:1502-1503`）、revalidate=`:1779`、replan=`:2141`（会话零 token `:2210-2211`、落单 `:2420-2423`）、assemble=`:4389`（PAT `:4431`）。
+**现状对位行号**（全部实读核实）：lead=`team.yml:52`、worker=`:503`（现行包装器调用 `:605`，原裸跑形态已于 §4 废止）、prep=`:947`、validate=`:1393`（双 token 置空 `:1401-1402`/`:1513-1514`）、revalidate=`:1790`、replan=`:2152`（会话零 token `:2221-2222`、落单 `:2431`）、assemble=`:4411`（PAT `:4453`）。
 
 ### 2.2 七席位门清单（TOML 段样例）
 

@@ -17,7 +17,7 @@
 - **写板席（recorder）**是目标态独立席位（任务书席位表含「写板」）。现状无独立 job，职能由两处承载：①validate 席 prompt 纪律（`team.yml:1526`，validator prompt 单源）；②prep 补卷器机器兜底（`team.yml:1234-1226`，salvage 接线）——口径见锚件 2 §0/§7。v3.0 把写板立为独立席位=对「纪律缺席无报警」（59 轮四问题④）的结构化收编。
 - **二轮镜像口径**：worker2 / workers2-wall-merge / prep2 / validate2 / revalidate2 / revalidate2 是一轮对应席（worker / merge / prep / validate / revalidate）的镜像（锚件 2 §0）。**二轮席门清单按一轮对应席同构适用**，本件不重复出段；差异点（分支后缀 `-r2`、validate2 flips 翻案记账 `team.yml:3970`）随主设计稿总装入 §2 差异附录。
 - **辅助面**：workers-wall-merge（`team.yml:862`）是无 droid 纯脚本合并 job，登记为工人席的墙出口合并面，不占席位名额；env-check（`team.yml:37`）是零号门（非席位），其门清单随主设计稿总装单列（五 secrets 全量入环境的收口归 F3 图外件清零）。
-- **席位↔job 现状对位**（行号转引锚件 2 附表）：lead=`team.yml:52`、worker=`team.yml:503`（worker2=`:2697`）、prep=`team.yml:947`（prep2=`:3107`）、validate=`team.yml:1393`（revalidate=`:1779`、validate2=`:3618`、revalidate2=`:4010`）、replan=`team.yml:2152`、assemble=`team.yml:4411`。
+- **席位↔job 现状对位**（行号转引锚件 2 附表）：lead=`team.yml:52`、worker=`team.yml:503`（worker2=`:2708`）、prep=`team.yml:947`（prep2=`:3129`）、validate=`team.yml:1393`（revalidate=`:1790`、validate2=`:3640`、revalidate2=`:4032`）、replan=`team.yml:2152`、assemble=`team.yml:4411`。
 
 **四要素↔键映射**（VAL-GATES-001 的「入口/出口/可用工具/写目标＋令牌 scope」落在键集上的位置）：
 
@@ -195,7 +195,7 @@ probes = "caps-gate 裸跑探针：workflow 文本出现 BARE_DROID 形态（tim
 probe_notes = "worker 是 59 轮四问题②的所在席：900s 执法与会话同体（45B 实证孤儿子进程拖到 25m job 墙）——收口=§4 包装器＋体外执法"
 ```
 
-**default-deny 声明（worker）**：本席会话可写文件以卡面 allowed 集合＋handoffs/status 三路径为全集，可调工具以包装器白名单为全集，可持令牌以 token_scope 为全集——**清单之外不存在**。原裸跑形态（`team.yml:599`；worker2 同款 `:2784`）不是本席的门，已于 §4 废止（现行包装器调用 `:605`/`:2801`）。verify 步全仓 subprocess 无超时面（锚件 2 §2）收口为卡面 checks 白名单＋300s 步超时（budgets.verify_step_timeout_sec）。
+**default-deny 声明（worker）**：本席会话可写文件以卡面 allowed 集合＋handoffs/status 三路径为全集，可调工具以包装器白名单为全集，可持令牌以 token_scope 为全集——**清单之外不存在**。原裸跑形态已于 §4 废止（现行包装器调用 `team.yml:605`；worker2 同款 `:2801`）。verify 步全仓 subprocess 无超时面（锚件 2 §2）收口为卡面 checks 白名单＋300s 步超时（budgets.verify_step_timeout_sec）。
 
 ### 2.3 备料席（prep；镜像 prep2）
 
