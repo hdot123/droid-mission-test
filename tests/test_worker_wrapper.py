@@ -129,8 +129,14 @@ class TestRefuseLaunch:
                                                 prompt_file=tmp_path / "absent.txt")
 
     def test_foreman_run_patch_gate(self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """FOREMAN_RUN_PATCH=1 是包装器启动前置门；缺席＝拒启（exit 2）。"""
+        """FOREMAN_RUN_PATCH=1 是包装器启动前置门；缺席＝拒启（exit 2）。
+
+        chdir 到 tmp＋patch 门在 preflight 之前（B3/B4 修复面）：被拒会话
+        零生成物（session-config.json 不落任何盘面），run_session 对 cwd
+        无隐式写面。
+        """
         monkeypatch.delenv("FOREMAN_RUN_PATCH", raising=False)
+        monkeypatch.chdir(tmp_path)
         prompt = tmp_path / "worker-prompt.txt"
         prompt.write_text("probe", encoding="utf-8")
         code = run_droid_session.run_session(
@@ -144,6 +150,9 @@ class TestRefuseLaunch:
         )
         assert code == 2
         assert not (tmp_path / "s.jsonl").exists()
+        assert not (tmp_path / "session-config.json").exists(), (
+            "refused session must leave zero artifacts (patch gate precedes preflight)"
+        )
 
     def test_session_config_roundtrip_rejects_drift(self, caps: dict[str, Any]) -> None:
         """生成物必须能被同一校验读回；换入面漂移（键缺失/墙键缺失）必拒。"""
@@ -207,37 +216,81 @@ class TestBudgetFromCaps:
         assert config["budgets"]["first_persist_sec"] == 60
 
     def test_runner_worker_uses_caps_wall(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """真入口实跑（fake-droid 桩）：GNU timeout 墙值来自门清单，非字面量。"""
+        """真执法链断言（B2 重写）：真实 build_droid_timeout_cmd 的 GNU
+        timeout 墙值＝门清单 TOML 值；变异 TOML（900→777）证明执法值随
+        TOML 动。不 monkeypatch 被测函数——执法点本体受测。"""
         seen: dict[str, Any] = {}
 
         def fake_run(cmd, **_):
             seen["cmd"] = cmd
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-        monkeypatch.setenv("FOREMAN_RUN_PATCH", "1")
-        monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(CAPS_PATH))
         prompt = tmp_path / "worker-prompt.txt"
         prompt.write_text("probe", encoding="utf-8")
-        monkeypatch.setattr(run_droid_session.subprocess, "run", fake_run)
-        monkeypatch.setattr(
-            run_droid_session, "build_droid_timeout_cmd",
-            lambda **kw: (["/usr/bin/timeout", "--signal=TERM", "--kill-after=30s",
-                           f"{run_worker_session.seat_budget_wall_sec(_load_caps(), 'worker')}s",
-                           "/usr/bin/true"],
-                          run_worker_session.seat_budget_wall_sec(_load_caps(), "worker")),
+
+        def _launch_with_caps(caps_path: Path, workdir: Path) -> None:
+            monkeypatch.setenv("FOREMAN_RUN_PATCH", "1")
+            monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(caps_path))
+            monkeypatch.chdir(workdir)
+            monkeypatch.setattr(run_droid_session.subprocess, "run", fake_run)
+            seen.clear()
+            code = run_droid_session.run_session(
+                wall_path=workdir / "w.json",
+                role="worker",
+                prompt_file=prompt,
+                stream_out=workdir / "s.jsonl",
+                exit_out=workdir / "e.txt",
+                wall_override_sec=None,
+                enable_heartbeat=False,
+            )
+            assert code == 0, "stubbed session must complete"
+
+        # 真树门清单：真 builder 产出的 timeout argv 墙值＝TOML 登记值 900。
+        ws900 = tmp_path / "ws900"
+        ws900.mkdir()
+        _launch_with_caps(CAPS_PATH, ws900)
+        with open(CAPS_PATH, "rb") as fh:
+            toml_wall = tomllib.load(fh)["seat"]["worker"]["budgets"]["droid_wall_sec"]
+        assert toml_wall == 900
+        assert seen["cmd"][0] == "timeout" and seen["cmd"][3] == "900s", seen["cmd"]
+
+        # 变异探针树（777）：执法值随 TOML 动——双轨（argv 仍 900）必红。
+        # 探针 TOML 与会话工作区分离放置：越界写扫描面只覆盖工作区。
+        mutated = json.loads(json.dumps(_load_caps()))
+        mutated["seat"]["worker"]["budgets"]["droid_wall_sec"] = 777
+        probe_dir = tmp_path / "caps777"
+        probe_dir.mkdir()
+        probe = probe_dir / "caps777.toml"
+        probe.write_text(_mini_toml(mutated), encoding="utf-8")
+        ws777 = tmp_path / "ws777"
+        ws777.mkdir()
+        _launch_with_caps(probe, ws777)
+        assert seen["cmd"][3] == "777s", (
+            f"enforcement wall must track the TOML value, got {seen['cmd']}"
         )
-        monkeypatch.chdir(tmp_path)
-        code = run_droid_session.run_session(
-            wall_path=tmp_path / "w.json",
-            role="worker",
-            prompt_file=prompt,
-            stream_out=tmp_path / "s.jsonl",
-            exit_out=tmp_path / "e.txt",
-            wall_override_sec=None,
-            enable_heartbeat=False,
-        )
-        assert code == 0
-        assert seen["cmd"][3] == "900s", seen["cmd"]
+
+    def test_build_droid_timeout_cmd_reads_caps_directly(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """执法点直证（不经 run_session）：build_droid_timeout_cmd worker
+        分支读门清单正本；FOREMAN_WORKER_CAPS 指向 777 变异树时返回 777，
+        指回真树时返回登记值——wall/账面切片不再承载执法值。"""
+        for caps_file, expected in (
+            (CAPS_PATH, 900),
+            (self._probe_caps_777(tmp_path), 777),
+        ):
+            monkeypatch.setenv("FOREMAN_WORKER_CAPS", str(caps_file))
+            cmd, wall_sec = run_droid_session.build_droid_timeout_cmd(
+                wall_path=tmp_path / "absent.json",
+                role="worker",
+                prompt_text="probe",
+            )
+            assert wall_sec == expected, f"{caps_file}: wall must equal TOML value"
+            assert cmd[0] == "timeout" and cmd[3] == f"{expected}s", cmd
+
+    @staticmethod
+    def _probe_caps_777(tmp_path: Path) -> Path:
+        mutated = json.loads(json.dumps(_load_caps()))
+        mutated["seat"]["worker"]["budgets"]["droid_wall_sec"] = 777
+        return _write_probe_caps(tmp_path, mutated)
 
 
 # ---------------------------------------------------------------------------
@@ -405,7 +458,7 @@ class TestSessionConfigGeneration:
         monkeypatch.setattr(
             run_droid_session, "build_droid_timeout_cmd",
             lambda **kw: (["/usr/bin/timeout", "--signal=TERM", "--kill-after=30s", "900s", "/usr/bin/true"], 900),
-        )
+        )  # noqa: E501
         monkeypatch.chdir(tmp_path)
         run_droid_session.run_session(
             wall_path=tmp_path / "w.json",

@@ -21,7 +21,9 @@ F2 骨架期口径（AGENTS.md 边界）：bare-droid-exec / wrapper-bypass 的
 ＋契约测试 MANDATE_SEATS 锁，判词对真树生效。
 
 退出码三态（照引擎 check_module_wall.py 形制）：0 clean · 1 violations ·
-2 usage/environment error。
+2 usage/environment error。环境错误面＝fail-closed 收口：登记正本/读入文件
+缺席或不可解析、[lock] 执法子表（budget_keys/budget_invariants）缺席或空、
+守卫内部类型/键面损坏——任何形态都 exit 2，永不静默绿。
 
 性能口径：全树为文本面扫描（team.yml 4400 行＋声明行扫描），秒级完成。
 
@@ -116,8 +118,11 @@ def validate_caps(caps: dict[str, Any]) -> list[str]:
     """Schema＋预算执法（守卫与契约测试共用此实现——牙齿一致）。
 
     只依赖已解析的 caps dict：契约测试以同一函数对内存变异的坏 TOML 断言必红。
-    守卫基础设施（[lock]/[seat]/[gate] 表）缺席或空＝登记正本畸形 →
-    RuntimeError（调用方落 exit 2 fail-loud），不降级为普通违规。
+    守卫基础设施（[lock]/[seat]/[gate] 表）缺席/空/子表缺席＝登记正本畸形 →
+    RuntimeError（调用方落 exit 2 fail-loud），不降级为普通违规；执法面
+    fail-closed：[lock.budget_keys] 逐键必在场（缺＝seat-missing-key 判红），
+    budget_invariants 表缺席/空＝RuntimeError——任何「执法面静默缩水」形态
+    都不得落到 clean。
     """
     errs: list[str] = []
     lock = caps.get("lock")
@@ -127,6 +132,12 @@ def validate_caps(caps: dict[str, Any]) -> list[str]:
     gate_keys: list[str] = (lock or {}).get("gate_keys") or []
     if not isinstance(lock, dict) or not seat_ids or not seat_keys or not gate_ids or not gate_keys:
         raise RuntimeError("[lock] missing or empty (seat_ids/gate_ids/seat_keys/gate_keys)")
+    budget_lock = lock.get("budget_keys")
+    invariants = lock.get("budget_invariants")
+    if not isinstance(budget_lock, dict) or not budget_lock:
+        raise RuntimeError("[lock] budget_keys table missing or empty")
+    if not isinstance(invariants, list) or not invariants:
+        raise RuntimeError("[lock] budget_invariants table missing or empty")
 
     seats = caps.get("seat")
     if not isinstance(seats, dict) or not seats:
@@ -140,12 +151,13 @@ def validate_caps(caps: dict[str, Any]) -> list[str]:
         if actual not in seat_ids:
             errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [seat.{actual}] not in lock.seat_ids")
 
-    budget_lock: dict[str, Any] = lock.get("budget_keys") or {}
-    invariants = lock.get("budget_invariants") or []
-
     for sid in seat_ids:
         sec = seats.get(sid)
         if not isinstance(sec, dict):
+            # 非 table 席位段（含 array-of-tables 形态）＝登记面损坏，点名红
+            # 不静默跳过——执法面对坏形态必须可见。
+            if sec is not None:
+                errs.append(f"{RULE_SEAT_MISSING_KEY}: [seat.{sid}] not a table")
             continue
         # 键集执法：seat 级已知键（12＋budgets）与子表键集。
         auth = sec.get("authorization")
@@ -166,12 +178,22 @@ def validate_caps(caps: dict[str, Any]) -> list[str]:
                     if vk not in known:
                         errs.append(f"{RULE_SEAT_UNKNOWN_KEY}: [seat.{sid}.verification] unknown key {vk!r}")
             elif key == "budgets":
+                if not isinstance(val, dict):
+                    errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [seat.{sid}.budgets] not a table")
+                    continue
                 known = set(budget_lock.get(sid) or [])
                 if not known:
                     errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [lock.budget_keys] missing seat {sid!r}")
                 for bk in val:
                     if bk not in known:
                         errs.append(f"{RULE_SEAT_UNKNOWN_KEY}: [seat.{sid}.budgets] unknown key {bk!r}")
+                # 逐键必在场（fail-closed）：[lock.budget_keys] 登记的执法键
+                # 缺席＝seat-missing-key——删键缩执法面永不静默 clean。
+                for req in known:
+                    if req not in val:
+                        errs.append(
+                            f"{RULE_SEAT_MISSING_KEY}: [seat.{sid}.budgets] missing key {req!r}"
+                        )
                 # 预算不变式（该席携带全部左/右操作数时才生效）。
                 for inv in invariants:
                     applies = inv.get("applies_to")
@@ -208,6 +230,8 @@ def validate_caps(caps: dict[str, Any]) -> list[str]:
     for gid in gate_ids:
         sec = gates.get(gid)
         if not isinstance(sec, dict):
+            if sec is not None:
+                errs.append(f"{RULE_SEAT_MISSING_KEY}: [gate.{gid}] not a table")
             continue
         known_budget = set(gate_budget_lock.get(gid) or [])
         for key, val in sec.items():
@@ -215,9 +239,19 @@ def validate_caps(caps: dict[str, Any]) -> list[str]:
                 errs.append(f"{RULE_SEAT_UNKNOWN_KEY}: [gate.{gid}] unknown key {key!r}")
                 continue
             if key == "budgets":
+                if not isinstance(val, dict):
+                    errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [gate.{gid}.budgets] not a table")
+                    continue
+                if not known_budget:
+                    errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [lock.budget_keys] missing gate {gid!r}")
                 for bk in val:
                     if bk not in known_budget:
                         errs.append(f"{RULE_SEAT_UNKNOWN_KEY}: [gate.{gid}.budgets] unknown key {bk!r}")
+                for req in known_budget:
+                    if req not in val:
+                        errs.append(
+                            f"{RULE_SEAT_MISSING_KEY}: [gate.{gid}.budgets] missing key {req!r}"
+                        )
         for req in gate_keys:
             if req not in sec:
                 errs.append(f"{RULE_SEAT_MISSING_KEY}: [gate.{gid}] missing key {req!r}")
@@ -413,6 +447,11 @@ def main(argv: list[str] | None = None) -> int:
             errs, summary = run_full(root)
     except RuntimeError as exc:
         print(f"caps-gate environment error: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, TypeError, ValueError, KeyError) as exc:
+        # 环境错误三态执法（fail-loud）：读文件失败/类型畸形/键面损坏不得
+        # 落成 exit 1（与策略违规不可区分）更不得静默绿——统一 exit 2。
+        print(f"caps-gate environment error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
     if args.json:

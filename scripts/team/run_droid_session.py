@@ -214,6 +214,11 @@ def run_session(
     # F3 worker-seat caps face: refuse-to-launch gate (exit 2, session never
     # starts) + session config generation + post-session out-of-scope-write
     # verdict. Lead/validator/replan keep their existing shape unchanged.
+    # FOREMAN_RUN_PATCH 门先于 preflight：被拒启的会话不产生任何生成物
+    # （session-config.json 等只属于将要真正启动的会话）。
+    if os.environ.get(FOREMAN_RUN_PATCH_ENV) != "1":
+        print(f"{FOREMAN_RUN_PATCH_ENV}=1 required for foreman droid session", file=sys.stderr)
+        return 2
     worker_enforcement = role == "worker"
     worker_config: dict | None = None
     worker_t0 = 0.0
@@ -222,7 +227,7 @@ def run_session(
 
         try:
             worker_config = run_worker_session.worker_preflight(
-                Path(os.environ.get("FOREMAN_WORKER_CAPS", "docs/specs/foreman-caps.v1.toml")),
+                run_worker_session.default_caps_path(),
                 role,
                 prompt_file,
             )
@@ -230,9 +235,6 @@ def run_session(
             print(f"worker-session refuse: {exc}", file=sys.stderr)
             return 2
         worker_t0 = time.time()
-    if os.environ.get(FOREMAN_RUN_PATCH_ENV) != "1":
-        print(f"{FOREMAN_RUN_PATCH_ENV}=1 required for foreman droid session", file=sys.stderr)
-        return 2
     if not prompt_file.is_file():
         print(f"prompt file missing: {prompt_file}", file=sys.stderr)
         return 2

@@ -62,18 +62,18 @@
 
 | 要素 | 内容 |
 |---|---|
-| 现位置 | 板侧 Projects #33 → Workflows → Built-in「Item closed」（板面设置，非 repo 树）；现象证据 `docs/板面关单翻板-最小操作指引.md:12-14`（三单实测行）、机制结论 `:22`；仓内唯一板面写点对照 `team.yml:4431`（PAT 注入）/`:4441`（project_state_write 调用） |
+| 现位置 | 板侧 Projects #33 → Workflows → Built-in「Item closed」（板面设置，非 repo 树）；现象证据 `docs/板面关单翻板-最小操作指引.md:12-14`（三单实测行）、机制结论 `:22`；仓内唯一板面写点对照 `team.yml:4453`（PAT 注入）/`:4441`（project_state_write 调用） |
 | 图外性判定 | 触发面图外（工单关闭事件无 workflow 触发器可挂）＋执行体图外（`github-project-automation` 平台系统演员，全仓 grep 零命中，`:20`）＋写目标未授权（Status=施工中不是任何席位门清单的门，与装配席 projects-write 单点面冲突） |
 | 收编/禁绝 | 板侧禁绝（大哥按 `:26-33` 指引二选一改造）＋图内收编（装配席漂移对账/再同步＋env-check 探测项＋墙记 board_drift） |
 | 责任席位 | 板侧规则状态＝大哥（板面所有者，人工一次）；漂移检测与再同步＝装配席（写板单点）；探测项＝env-check 零号门 |
 
-**现状与锚**：assemble 窗内 PAT 写板「已验收」（`team.yml:4431`/`:4441`，演员=PAT 持有人）→人工关单→1–2 秒内 Status 被翻回「施工中」，演员 `github-project-automation`（#761/#763/#764 三单同构，时间线见 `docs/板面关单翻板-最小操作指引.md:12-14`）。专档结论原文：翻板不是流水线代码造成的，repo 内无可拦截、可修正的写入点（`:3` 状态行、`:18-22` 排查节）。该自动化的规则体住在 GitHub Projects 板面设置（Built-in workflow「当项目中的项被关闭时→Set Status=施工中」），repo 树内无其文本。
+**现状与锚**：assemble 窗内 PAT 写板「已验收」（`team.yml:4453`/`:4441`，演员=PAT 持有人）→人工关单→1–2 秒内 Status 被翻回「施工中」，演员 `github-project-automation`（#761/#763/#764 三单同构，时间线见 `docs/板面关单翻板-最小操作指引.md:12-14`）。专档结论原文：翻板不是流水线代码造成的，repo 内无可拦截、可修正的写入点（`:3` 状态行、`:18-22` 排查节）。该自动化的规则体住在 GitHub Projects 板面设置（Built-in workflow「当项目中的项被关闭时→Set Status=施工中」），repo 树内无其文本。
 
 **图外性判定（三条成立）**：
 
 1. **触发面图外**：工单关闭事件不在 team.yml 触发面内（team.yml 只触发 issue 评论/开启，锚件 2 §1）；流水线没有任何 job 能在该事件上被唤起。
 2. **执行体图外**：`github-project-automation` 是平台内建自动化的系统演员（`:22`），不在任何席位门清单的 `api`/`local_uses` 登记面内。
-3. **写目标未授权**：它写的是链上权威面（Projects #33 Status，板面权威口径，`team.yml:4599` 审计镜像声明行），但「关单时置施工中」不装配席、也不属任何其他席的门清单——这是把板面写面从 PAT 单点（seat-gates §2.6 `projects-write` 单点）扩成了「板侧规则也有写权」，直接违反写入口收口（硬规则⑤）与图外清零（硬规则⑩）。
+3. **写目标未授权**：它写的是链上权威面（Projects #33 Status，板面权威口径，`team.yml:4621` 审计镜像声明行），但「关单时置施工中」不装配席、也不属任何其他席的门清单——这是把板面写面从 PAT 单点（seat-gates §2.6 `projects-write` 单点）扩成了「板侧规则也有写权」，直接违反写入口收口（硬规则⑤）与图外清零（硬规则⑩）。
 
 **收编/禁绝方式（板侧禁绝＋图内再同步，两者缺一不可）**：
 
@@ -161,7 +161,7 @@
 
 1. **位置孤儿**：`verdict.json/md` 在链上有唯一语义（final verdict），链上合法落点是 run 工作区与墙 artifact；工作区顶层不是任何席位门清单 `artifacts` 登记的落点。
 2. **生成演员未登记**：repo 链上不存在产出「顶层 verdict」的步骤；生成者（本地会话）无门清单、无采认链。
-3. **冒充风险**：本仓终局采认口径是墙权威（`pick_verdict_from_wall.py` fail-closed，`team.yml:4420`），顶层件无采认链背书，存在被误读为权威终局的风险。
+3. **冒充风险**：本仓终局采认口径是墙权威（`pick_verdict_from_wall.py` fail-closed，`team.yml:4442`），顶层件无采认链背书，存在被误读为权威终局的风险。
 
 **禁绝＋收编方式**：
 
@@ -268,12 +268,12 @@ name = "PROJECTS_STATE_PAT"
 kind = "github_pat"
 holder = "repo secret（值源 1P sever GitHub 族；条目名施工盘点回填）"
 access = "read_write"
-nature = "cap_change"                  # 板面 Status=链终态权威面（team.yml:4599 审计镜像声明），写板=改终态能力
+nature = "cap_change"                  # 板面 Status=链终态权威面（team.yml:4621 审计镜像声明），写板=改终态能力
 status = "active"
 opens = "板面写（装配席单点）＋板面探测（env-check）＋漂移对账读（§2.1 再同步）"
 consumes = [
-    ".github/workflows/team.yml:4431",   # PAT 注入（写板单点）
-    ".github/workflows/team.yml:4441",   # project_state_write 调用
+    ".github/workflows/team.yml:4453",   # PAT 注入（写板单点）
+    ".github/workflows/team.yml:4463",   # project_state_write 调用
     ".github/workflows/env-check.yml:86",# gate 步注入
     ".github/workflows/env-check.yml:195",# 板面探测真消费
     ".github/workflows/env-check.yml:240",# wall 步再展开（⑤收口施工后删此锚）
@@ -329,7 +329,7 @@ track_ref = "docs/wall-v3/out-of-graph-artifacts.md §2.2"
 | ② | WORKER_CI_KEY | worker_gateway_key | read | use | active | BYOM headers `x-ci-key` 位＋probe 族网关鉴权 | 声明体位点：team.yml `:120/:531/:1463/:1883/:2178/:2725/:3705/:4115` 区段＋`droid.yml:25`＋`droid-probe.yml:13`＋`droid-probe2.yml:15`＋`probe3.yml:15/:38`＋`probe6.yml:10` 区段＋env-check.yml `:83/:239`＋c-fixture `:42`＋probe.yml `:16/:22`＋probe4.yml `:10`＋probe5.yml `:10`——全树 21 行；③收口后=1 声明体锚＋全树调用锚 |
 | ③ | GW_TOKEN_KNOWN | cf_ai_gateway_run_token | read | use | active | BYOM headers `cf-aig-authorization` 位 | 声明体位点：team.yml 8 位点区段＋`droid.yml:25`＋`probe6.yml:10` 区段（droid-probe.yml/droid-probe2.yml 无此件）＋env-check.yml `:84`＋probe5.yml `:11`——全树 12 行 |
 | ④ | GO_GITHUB_RUN_TOKEN | github_pat（kind 初判，装配盘点回填） | read | use | active | BYOM `apiKey` 位（模型网关鉴权）＋probe 族 | 声明体位点（同②11 位点区段＋`droid-probe2.yml:16`＋`probe3.yml:39`）＋env-check.yml `:85`＋I8 编排器 `:101/:183/:257/:309/:346`＋probe4.yml `:11`＋probe6.yml `:13` 区段——全树 20 行 |
-| ⑤ | PROJECTS_STATE_PAT | github_pat | read_write | cap_change | active | 板面写（装配席单点）＋板面探测＋漂移对账读＋I8 编排器探针注入 | `team.yml:4431/:4441`＋env-check.yml `:86/:195/:240`＋I8 编排器 `:102/:184/:258/:310/:347`（样例见 §3.2）——全树 8 行 |
+| ⑤ | PROJECTS_STATE_PAT | github_pat | read_write | cap_change | active | 板面写（装配席单点）＋板面探测＋漂移对账读＋I8 编排器探针注入 | `team.yml:4453/:4441`＋env-check.yml `:86/:195/:240`＋I8 编排器 `:102/:184/:258/:310/:347`（样例见 §3.2）——全树 8 行 |
 | ⑥ | GITHUB_TOKEN（github.token） | platform_builtin | read_write | use | active | per-run 临时令牌，按席 token_scope 面（seat-gates §2 逐席已登记：lead `:79/:241`、worker commit `:710`、prep `:1321`、replan 落单 `:2423`、assemble `:4448/:4659` 等） | 参考条目不占编号（照引擎 GITHUB_TOKEN 先例 `key-registry.toml:36-37`） |
 | ⑥ | CI_KEY（备用件，2026-11-28 实测在列） | gateway_key（族初判，装配盘点回填） | read | use | zombie | 零消费（grep 全树零展开零调用；probe4/probe5 的 `CI_KEY` env 名实为 WORKER_CI_KEY 展开，非此件——`probe4.yml:10`/`probe5.yml:10`） | 零锚；gh secret list 备考名，施工盘点批裁定退役或回役 |
 | ⑦ | I8_LIVE_B_INVALID_GH_TOKEN | github_pat（哑值） | read | use | zombie | I8-B 活验探针（改造后）；生产消费面=0 | 现生产位 `team.yml:419/:430`（②拆除批消除）→改道探针 workflow→退役批 revoked→[[dangling_name]] |
@@ -339,7 +339,7 @@ track_ref = "docs/wall-v3/out-of-graph-artifacts.md §2.2"
 
 ### 3.4 use/cap_change 定性＋按席差异化 scope（对账基座）
 
-**定性判据**（照引擎词表 `key-registry.toml:25-28`）：只消费既有能力＝use；能改仓库/链上能力面（写终态权威面、建单/关单、push、铸 PR）＝cap_change。台账 nature 字段八条中唯⑤ PROJECTS_STATE_PAT 为 cap_change（板面 Status=链终态权威，`team.yml:4599`——⑧的触发面消费与⑤同一令牌轨，三处定性一致）；⑥ CI_KEY 与⑧ I8_TEAM_TRIGGER_PAT 为 use——⑧是触发凭证（I8 编排器以 PAT 发 issue 评论点火，消费的是既有 issue-comment 能力）而非改能力钥匙，编排器消费侧的选择权住 `i8_select_gh_trigger_token.sh`（优先 PROJECTS_STATE_PAT，⑧为回退），领班侧不因持有触发凭证获得新能力；⑦ repo-variable 哑值沿旧表登记为 use（无真值即无改能力面）；github.token 虽按席可写（issues/pull-requests/contents），其定性随席位 token_scope 已在 seat-gates 逐席登记（platform_builtin 轨不重复定性，参考条目注记）。
+**定性判据**（照引擎词表 `key-registry.toml:25-28`）：只消费既有能力＝use；能改仓库/链上能力面（写终态权威面、建单/关单、push、铸 PR）＝cap_change。台账 nature 字段八条中唯⑤ PROJECTS_STATE_PAT 为 cap_change（板面 Status=链终态权威，`team.yml:4621`——⑧的触发面消费与⑤同一令牌轨，三处定性一致）；⑥ CI_KEY 与⑧ I8_TEAM_TRIGGER_PAT 为 use——⑧是触发凭证（I8 编排器以 PAT 发 issue 评论点火，消费的是既有 issue-comment 能力）而非改能力钥匙，编排器消费侧的选择权住 `i8_select_gh_trigger_token.sh`（优先 PROJECTS_STATE_PAT，⑧为回退），领班侧不因持有触发凭证获得新能力；⑦ repo-variable 哑值沿旧表登记为 use（无真值即无改能力面）；github.token 虽按席可写（issues/pull-requests/contents），其定性随席位 token_scope 已在 seat-gates 逐席登记（platform_builtin 轨不重复定性，参考条目注记）。
 
 **按席差异化 scope 矩阵**（凭证面；席位面以 seat-gates §2 为准，本表是凭证维度的对账视图）：
 
@@ -419,16 +419,16 @@ track_ref = "docs/wall-v3/out-of-graph-artifacts.md §2.2"
 | `.github/workflows/team.yml:429` | `[I8] API墙活验 B 评论硬失败`（标题比较） | ★ |
 | `.github/workflows/team.yml:430` | `export GH_TOKEN="$I8_LIVE_B_INVALID_GH_TOKEN"` | ★ |
 | `.github/workflows/team.yml:432` | `fi`（命中分支收尾） | ★ |
-| `.github/workflows/team.yml:4431` | `PROJECTS_STATE_PAT` | 锚件 2 §6 |
-| `.github/workflows/team.yml:4441` | `project_state_write` | 锚件 2 §6 |
-| `.github/workflows/team.yml:4599` | 板面权威审计镜像声明 | 锚件 2 §6 |
+| `.github/workflows/team.yml:4453` | `PROJECTS_STATE_PAT` | 锚件 2 §6 |
+| `.github/workflows/team.yml:4463` | `project_state_write` | 锚件 2 §6 |
+| `.github/workflows/team.yml:4621` | 板面权威审计镜像声明 | 锚件 2 §6 |
 | `.github/workflows/team.yml:529` | `Write BYOM settings (worker session)` | ★ |
-| `.github/workflows/team.yml:1460` | `Write BYOM settings (validator session)` | ★ |
-| `.github/workflows/team.yml:1880` | `Write BYOM settings (validator revalidate session)` | ★ |
-| `.github/workflows/team.yml:2176` | `Write BYOM settings (replan session)` | ★ |
-| `.github/workflows/team.yml:2723` | `Write BYOM settings (worker round 2 session)` | ★ |
-| `.github/workflows/team.yml:3702` | `Write BYOM settings (validator round 2 session)` | ★ |
-| `.github/workflows/team.yml:4113` | `Write BYOM settings (validator revalidate round 2 session)` | ★ |
+| `.github/workflows/team.yml:1471` | `Write BYOM settings (validator session)` | ★ |
+| `.github/workflows/team.yml:1891` | `Write BYOM settings (validator revalidate session)` | ★ |
+| `.github/workflows/team.yml:2187` | `Write BYOM settings (replan session)` | ★ |
+| `.github/workflows/team.yml:2734` | `Write BYOM settings (worker round 2 session)` | ★ |
+| `.github/workflows/team.yml:3724` | `Write BYOM settings (validator round 2 session)` | ★ |
+| `.github/workflows/team.yml:4135` | `Write BYOM settings (validator revalidate round 2 session)` | ★ |
 | `.github/workflows/droid.yml:25` | `Write BYOM settings (replica pattern, caller-side gateway auth)`（件③非领班面锚 1/3） | ★ |
 | `.github/workflows/droid.yml:62` | `FACTORY_API_KEY`（件③锚） | ★ |
 | `.github/workflows/droid-probe.yml:13` | `Write BYOM settings (same as droid.yml v5)`（件③非领班面锚 2/3） | ★ |

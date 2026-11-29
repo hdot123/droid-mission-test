@@ -34,9 +34,10 @@ CI_OK_JOB = "ci-ok"
 CAPS_GUARD_SCRIPT = "scripts/team/check_seat_caps.py"
 # 全树模式调用形态（恒跑步——push 腿与 PR 腿同一执行面，不依赖事件语境）。
 CAPS_GUARD_INVOCATION = f"python3 {CAPS_GUARD_SCRIPT}"
-# 骨架测试面（F2-F6 产物；增删测试文件必须同批改这里与 workflow）。
+# 骨架测试面（F2-F6 产物＋F1 三值一致契约；增删测试文件必须同批改这里与 workflow）。
 SKELETON_TEST_FILES = (
     "tests/test_seat_caps_contract.py",
+    "tests/test_wall_v3_budget_keys.py",
     "tests/test_worker_wrapper.py",
     "tests/test_session_supervisor.py",
     "tests/test_wall_v3_must_die.py",
@@ -59,9 +60,12 @@ def _job_block(text: str, job: str) -> str:
 
 
 def _steps(job: str) -> list[dict[str, str]]:
-    """step 级切片：``- name:``/``- uses:`` 定界，保 name/run/if 等顶层字段。
+    """step 级切片：``- name:``/``- uses:`` 定界，保 name/run/if/uses 及
+    continue-on-error 顶层字段；块式 ``if:``（值在后续行）同样捕获。
 
-    切到 step 顶层键行（8 空格缩进）；run 块体（10+ 空格）不误入键集。
+    盲区收口（scrutiny round-1）：只保四键会让 step 级 continue-on-error
+    断言结构上不可达（键永远不在 dict 里），块式 if 也漏检——本读取面
+    必须让「掩蔽键在不在」本身可断言。run 块体（10+ 空格）不误入键集。
     """
     body = _job_block(_ci_text(), job)
     m = re.search(r"^    steps:\n(.*?)(?=^\S|\Z)", body, re.S | re.M)
@@ -74,12 +78,33 @@ def _steps(job: str) -> list[dict[str, str]]:
         if not chunk.startswith("      - "):
             continue
         step: dict[str, str] = {}
-        for line in chunk.splitlines():
+        lines = chunk.splitlines()
+        for i, line in enumerate(lines):
+            # 块式标量续行（10+ 空格，如 if: >- 的折行体）不进键匹配。
+            if re.match(r"^          \S", line):
+                continue
             step_match = re.match(r"^        ([A-Za-z-]+): (.*)$", line)
             if step_match:
                 key = step_match.group(1)
-                if key in ("name", "run", "if", "uses") and key not in step:
-                    step[key] = step_match.group(2)
+                value = step_match.group(2)
+                if key in ("name", "run", "if", "uses", "continue-on-error") and key not in step:
+                    if value in (">-", ">", "|", "|-") :
+                        # 折叠/字面指示符＝值在续行——捕首个续行（块式可见面）。
+                        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+                        step[key] = nxt.strip() if nxt.startswith("          ") else value
+                    else:
+                        step[key] = value
+                continue
+            # 块式形态：``key:`` 后值换行缩进（如块式 if:）——键必须可见，
+            # 首个续行值随行捕获（>-/|/裸值），掩蔽面不靠值完整语义判定。
+            block_match = re.match(r"^        ([A-Za-z-]+):\s*$", line)
+            if block_match:
+                key = block_match.group(1)
+                if key in ("if", "continue-on-error") and key not in step:
+                    nxt = lines[i + 1] if i + 1 < len(lines) else ""
+                    step[key] = (
+                        nxt.strip() if nxt.startswith("          ") and nxt.strip() else "<block>"
+                    )
         out.append(step)
     return out
 
@@ -176,6 +201,53 @@ def test_wiring_targets_exist() -> None:
     assert (REPO_ROOT / "docs/specs/foreman-caps.v1.toml").is_file(), "登记正本缺席"
     for rel in SKELETON_TEST_FILES:
         assert (REPO_ROOT / rel).is_file(), f"骨架测试面缺席：{rel}"
+
+
+class TestWiringLockMutationControls:
+    """接线锁变异负对照（tmp 副本上解析，零真树污染）。
+
+    锁强度自证：_steps() 读取面必须能看见 step 级 continue-on-error（含
+    块式 if:）——掩蔽键注入守卫步后 caps-guard 切片必须非空即判红面。
+    """
+
+    def _steps_on_text(self, text: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
+        probe = tmp_path / "foreman-wall-ci.yml"
+        probe.write_text(text, encoding="utf-8")
+        import tests.test_caps_ci_wiring as mod
+
+        monkeypatch.setattr(mod, "CI_YML", probe, raising=False)
+        return mod._steps(GUARDS_JOB)
+
+    def test_steps_reader_sees_step_level_continue_on_error(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """continue-on-error: true 注入守卫步 → _steps() 必须看见该键（可判红）。"""
+        text = _ci_text().replace(
+            f"      - name: Caps-gate seat-caps guard (full tree, always-on)\n        run: {CAPS_GUARD_INVOCATION}",
+            f"      - name: Caps-gate seat-caps guard (full tree, always-on)\n"
+            f"        continue-on-error: true\n        run: {CAPS_GUARD_INVOCATION}",
+        )
+        assert text != _ci_text(), "mutation must apply to the real workflow shape"
+        steps = self._steps_on_text(text, tmp_path, monkeypatch)
+        guard = [s for s in steps if CAPS_GUARD_SCRIPT in str(s.get("run") or "")]
+        assert len(guard) == 1
+        assert guard[0].get("continue-on-error") == "true", (
+            "wiring-lock reader must surface step-level continue-on-error "
+            "(previously structurally unreachable)"
+        )
+
+    def test_steps_reader_sees_block_form_if(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """块式 ``if:``（值在后续行）注入守卫步 → _steps() 必须看见 if 键。"""
+        text = _ci_text().replace(
+            f"      - name: Caps-gate seat-caps guard (full tree, always-on)\n        run: {CAPS_GUARD_INVOCATION}",
+            f"      - name: Caps-gate seat-caps guard (full tree, always-on)\n"
+            f"        if: >-\n          github.event_name == 'push'\n"
+            f"        run: {CAPS_GUARD_INVOCATION}",
+        )
+        assert text != _ci_text()
+        steps = self._steps_on_text(text, tmp_path, monkeypatch)
+        guard = [s for s in steps if CAPS_GUARD_SCRIPT in str(s.get("run") or "")]
+        assert len(guard) == 1
+        assert "if" in guard[0], "block-form step-level if must be visible to the lock"
+        assert "push" in str(guard[0].get("if")), "block-form if body must be captured"
 
 
 def test_workflow_carries_registry_change_declaration() -> None:

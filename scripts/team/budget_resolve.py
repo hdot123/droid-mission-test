@@ -28,6 +28,14 @@ def droid_wall_sec(
 ) -> int:
     if override_sec is not None:
         return int(override_sec)
+    if role == "worker":
+        # 工人席执法墙＝门清单登记正本（[seat.worker.budgets].droid_wall_sec，
+        # 经 run_worker_session.registry_wall_sec 单源读面）。wall 账面切片与
+        # default_budgets 的 900 字面量都不承载执法值——TOML 改值即执法值
+        # 随动（改墙走 wall-registry-change 通道）。
+        import run_worker_session
+
+        return run_worker_session.registry_wall_sec(role)
     rb = role_budget(wall, role)
     # Role defaults come from default_budgets() merge — no silent 600 for validator.
     if "droid_wall_sec" not in rb:

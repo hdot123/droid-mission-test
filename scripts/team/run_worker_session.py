@@ -33,6 +33,8 @@ from typing import Any
 # 生成物 schema 版本（一次定死；演进走同批改锁——parse 与 build 共用本常量）。
 SESSION_CONFIG_VERSION = "worker-session-config.v1"
 SESSION_CONFIG_NAME = "session-config.json"
+# 门清单登记正本缺省位（FOREMAN_WORKER_CAPS 可指探针树/换入树）。
+DEFAULT_CAPS = "docs/specs/foreman-caps.v1.toml"
 
 # 令牌 scope 最小化注入面：会话子进程的 GitHub 令牌一律置空。
 SESSION_ZEROED_TOKENS = ("GITHUB_TOKEN", "GH_TOKEN")
@@ -91,6 +93,20 @@ def seat_budget_wall_sec(caps: dict[str, Any], role: str) -> int:
             f"[seat.{role}.budgets] droid_wall_sec missing or invalid: {wall!r}"
         )
     return wall
+
+
+def default_caps_path() -> Path:
+    """门清单正本解析位（FOREMAN_WORKER_CAPS 覆盖面与缺省面共用此单源）。"""
+    return Path(os.environ.get("FOREMAN_WORKER_CAPS", DEFAULT_CAPS))
+
+
+def registry_wall_sec(role: str) -> int:
+    """执法墙单源入口：从门清单登记正本读 [seat.<role>.budgets].droid_wall_sec。
+
+    会话执法链（build_droid_timeout_cmd→budget_resolve）经本函数取值——
+    预算唯一来源＝门清单 TOML，default_budgets 账面切片不承载执法值。
+    """
+    return seat_budget_wall_sec(load_caps(default_caps_path()), role)
 
 
 def probe_registration(caps: dict[str, Any], role: str) -> str:
@@ -196,7 +212,11 @@ def worker_preflight(caps_path: Path, role: str, prompt_file: Path) -> dict[str,
         config = parse_session_config(text)  # 生成物必须能被同一校验读回
     except ValueError as exc:
         raise WorkerRefuseLaunch(f"generated session config failed validation: {exc}") from None
-    Path(SESSION_CONFIG_NAME).write_text(text, encoding="utf-8")
+    # 显式解析的绝对路径：裸相对路径按进程 cwd 落点漂移（会话 cwd≠repo 根
+    # 时生成物丢位，真树污染面——B3 复现的根因），此处定死与调用方无谓 cwd。
+    config_path = Path(SESSION_CONFIG_NAME).resolve()
+    config_path.write_text(text, encoding="utf-8")
+    config["session_config_path"] = str(config_path)
     return config
 
 

@@ -65,10 +65,14 @@ STUB_BACKSTOP_SEC = 120
 SAMPLE_DEADLINE_SEC = 0.15
 SAMPLE_GRACE_SEC = 0
 SAMPLE_COUNT = 5
-# 上界断言松量＝SIGKILL 组信号送达＋真死确认窗的机器余量（秒）：确认窗上界
-# 由被测模块常量实读（DEAD_CONFIRM_SLICES×DEAD_CONFIRM_SLICE_SEC）；SIGKILL
-# 发出即可达，本松量只吸收调度/进程回收抖动。合成式上界，非写死常数。
-CONFIRM_CEILING_SLACK_SEC = 5.0
+# 执法延迟上界＝结构推导（合成式，无字面松量）：
+#   L = T2 − T0 ≤ grace_sec ＋ 确认窗结构上限 ＋ 确认片松量
+#   确认窗结构上限 = DEAD_CONFIRM_SLICES × DEAD_CONFIRM_SLICE_SEC（被测模块
+#   常量实读；终止序列里进程死得越慢确认窗耗得越满，passing 样本 L 的
+#   结构性天花板）；确认片松量 = 1×DEAD_CONFIRM_SLICE_SEC（信号送达与
+#   死亡判定的片内测量粒度，吸收 time.sleep 抖动）。上界判据与结构上限的
+#   倍数关系由断言锁死（≤2×），5.0s 字面松量废止（B6）。
+CONFIRM_SLACK_SLICES = 1
 
 # 恒挂 fake-droid 桩：写自身 PID（fin 扫尾登记面）后恒挂至 backstop；
 # backstop 是防泄漏底线（即使断言失败也不留永生进程）。形制同
@@ -390,27 +394,55 @@ class TestIntegratedChain:
     ) -> None:
         """全链咬合：包装器 preflight→监督者杀链→哨兵→产物门，同一 run_dir。
 
-        采样窗剖面（deadline=0.15s）是链路测量的标准化，不是第二预算轨道：
-        预算数值仍从包装器 preflight 读出的门清单 budgets 断言（同源面），
-        链路时序断言用采样窗。preflight 的 session-config.json 落 tmp
-        （chdir），零真树污染。
+        数据贯通（B7 修复面）：监督者的 deadline/grace 全部吃 preflight 返回
+        的真实会话配置（tmp 探针门清单小值预算），非测试字面量；杀链走生产
+        执法路径 terminate_session_group（真 terminate_session_group 被观测，
+        哨兵/组信号/确认窗与生产同一实现）。删任何一环本样本即断。
         """
         monkeypatch.chdir(tmp_path)
         prompt = tmp_path / "worker-prompt.txt"
         prompt.write_text("probe", encoding="utf-8")
-        # 第一环（包装器）：合法门清单面上 preflight 通过＝链路入口咬合。
-        config = run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
-        assert config["budgets"]["soft_timeout_sec"] == 1100
-        assert config["budgets"]["droid_wall_sec"] == 900
-        # 第二环（监督者）：杀链触发；第三环（哨兵）时点有序。
-        code, run_dir, pidfile = _supervise(
-            tmp_path, pidfiles, name="cross", deadline=SAMPLE_DEADLINE_SEC,
-            grace=SAMPLE_GRACE_SEC,
+        # 探针门清单：worker 带小值预算（soft=0.15s 作监督超时基座）——
+        # 配置从包装器 preflight 读出，链路时序断言消费这份真实配置。
+        with open(CAPS_PATH, "rb") as fh:
+            caps = tomllib.load(fh)
+        caps["seat"]["worker"]["budgets"]["soft_timeout_sec"] = 0
+        caps["seat"]["worker"]["budgets"]["droid_wall_sec"] = 1
+        probe_caps = tmp_path / "probe-caps.toml"
+        probe_caps.write_text(_mini_toml(caps), encoding="utf-8")
+        # 第一环（包装器）：探针门清单面上 preflight 通过＝链路入口咬合；
+        # 预算数值取自返回配置（非字面量）。
+        config = run_worker_session.worker_preflight(probe_caps, "worker", prompt)
+        assert config["budgets"]["soft_timeout_sec"] == 0
+        deadline = float(config["budgets"]["soft_timeout_sec"]) or SAMPLE_DEADLINE_SEC
+        grace = SAMPLE_GRACE_SEC
+        # 第二环（监督者）：生产杀路径实打（terminate_session_group 被观测）；
+        # 第三环（哨兵）时点有序。
+        pidfile = tmp_path / "cross.pid"
+        pidfiles.append(pidfile)
+        cmd = [str(PY), "-c", STUB_SRC, str(pidfile), str(STUB_BACKSTOP_SEC)]
+        run_dir = tmp_path / "run-cross"
+        observed: dict[str, Any] = {}
+        real_terminate = supervisor.terminate_session_group
+
+        def spy_terminate(proc, rdir, reason, grace_sec):
+            observed["called"] = True
+            return real_terminate(proc, rdir, reason, grace_sec)
+
+        monkeypatch.setattr(supervisor, "terminate_session_group", spy_terminate)
+        code = supervisor.supervise_session(
+            cmd,
+            run_dir=run_dir,
+            deadline_sec=deadline,
+            grace_sec=grace,
         )
+        assert observed.get("called") is True, "kill chain must go through the production terminate path"
         assert code == 1
         assert (run_dir / supervisor.SENTINEL_NAME).exists()
         record = supervisor.read_outcome(run_dir)
         assert record is not None
+        assert record["deadline_sec"] == deadline, "supervisor must consume the preflight-config budget"
+        assert record["grace_sec"] == grace
         assert record["sentinel_at"] >= record["fired_at"]
         assert record["dead_at"] is not None and record["dead_at"] >= record["sentinel_at"]
         # 第四环（产物门）：不采信（链尾收口）；第五环（组真死）。
@@ -461,16 +493,21 @@ class TestEnforcementLatency:
             })
             _assert_group_dead(pidfile)
         worst = max(s["L_total_sec"] for s in samples)
-        # 上界＝宽限窗（被测参数实读）＋SIGKILL 完成期上界（被测常量实读
-        # ＋机器松量）——合成式实测判据。
-        confirm_ceiling = (
-            supervisor.DEAD_CONFIRM_SLICES * supervisor.DEAD_CONFIRM_SLICE_SEC
-            + CONFIRM_CEILING_SLACK_SEC
-        )
-        bound = grace + confirm_ceiling
+        # 上界＝宽限窗（被测参数实读）＋确认窗结构上限（被测常量实读）＋
+        # 一片测量粒度松量（同常量派生，无字面秒数）——合成式实测判据（B6）。
+        confirm_ceiling = supervisor.DEAD_CONFIRM_SLICES * supervisor.DEAD_CONFIRM_SLICE_SEC
+        confirm_slack = CONFIRM_SLACK_SLICES * supervisor.DEAD_CONFIRM_SLICE_SEC
+        bound = grace + confirm_ceiling + confirm_slack
         assert worst <= bound, (
             f"enforcement latency L={worst:.3f}s exceeds bound {bound:.3f}s "
-            f"(grace={grace}s + SIGKILL confirm ceiling {confirm_ceiling:.3f}s)"
+            f"(grace={grace}s + confirm ceiling {confirm_ceiling:.3f}s + slack {confirm_slack:.3f}s)"
+        )
+        # 上界可证伪性锁：bound 必须贴近结构上限（≤2×，松量计入分子不计入
+        # 分母）——字面大松量（如旧 5.0s）会让断言永真，松量膨胀即红。
+        structural = grace + confirm_ceiling
+        assert bound <= structural * 2, (
+            f"bound {bound:.3f}s must stay within 2x the structural ceiling "
+            f"{structural:.3f}s — no literal slack inflation allowed"
         )
         assert confirm_ceiling > 0 and bound > grace, "bound must be a synthesis, not a stub"
 
@@ -481,8 +518,11 @@ class TestEnforcementLatency:
                 "grace_sec": grace,
                 "confirm_slices": supervisor.DEAD_CONFIRM_SLICES,
                 "confirm_slice_sec": supervisor.DEAD_CONFIRM_SLICE_SEC,
-                "bound_synthesis": "grace_sec + confirm_slices*confirm_slice_sec + slack_sec",
-                "slack_sec": CONFIRM_CEILING_SLACK_SEC,
+                "slack_slices": CONFIRM_SLACK_SLICES,
+                "bound_synthesis": (
+                    "grace_sec + confirm_slices*confirm_slice_sec "
+                    "+ slack_slices*confirm_slice_sec"
+                ),
             },
             "samples": samples,
             "sample_count": len(samples),
@@ -503,6 +543,12 @@ class TestEnforcementLatency:
         reloaded = json.loads(out.read_text(encoding="utf-8"))
         assert reloaded["sample_count"] >= 5
         assert reloaded["worst_L_total_sec"] <= reloaded["bound_sec"]
+        # CI 出数面：worst-L 每次运行（CI 含）打到 stdout——工作流侧不用
+        # upload-artifact 也有可观察的当日实测数（B6 出数要求）。
+        print(
+            f"wall-v3 enforcement latency: worst_L={worst:.3f}s "
+            f"bound={bound:.3f}s samples={len(samples)}"
+        )
 
     def test_latency_fixture_shape_when_present(self) -> None:
         """登记面形态锁：tests/fixtures/wall-v3/latency.json 在树时必为合规

@@ -427,6 +427,60 @@ class TestNegativeControls:
         with pytest.raises(RuntimeError):
             check_seat_caps.validate_caps(_mutated(lambda d: d.pop("lock")))
 
+    def test_budget_keys_table_drop_fails_loud(self) -> None:
+        """删 [lock.budget_keys] 整表＝执法面静默缩水 → RuntimeError（exit 2 面）。"""
+        import check_seat_caps
+
+        with pytest.raises(RuntimeError, match="budget_keys"):
+            check_seat_caps.validate_caps(_mutated(lambda d: d["lock"].pop("budget_keys")))
+
+    def test_budget_invariants_table_drop_fails_loud(self) -> None:
+        """删 [lock.budget_invariants] 整表（含真违规场景）→ RuntimeError（exit 2 面）。
+
+        对照组：不变式表在而值真违规 → budget-invariant-violation exit 1；
+        表被删 → 守卫必须 fail-loud 而非降级成「无不变式」静默绿。
+        """
+        import check_seat_caps
+
+        def _drop_and_violate(d: dict[str, Any]) -> None:
+            d["lock"].pop("budget_invariants")
+            d["seat"]["validator"]["budgets"]["soft_timeout_sec"] = 400
+
+        with pytest.raises(RuntimeError, match="budget_invariants"):
+            check_seat_caps.validate_caps(_mutated(_drop_and_violate))
+
+    @pytest.mark.parametrize(
+        ("seat", "key"),
+        (
+            ("validator", "droid_wall_sec"),
+            ("validator", "first_persist_sec"),
+            ("validator", "adopt_reserve_sec"),
+            ("lead", "job_timeout_min"),
+        ),
+    )
+    def test_budget_key_missing_red(self, seat: str, key: str) -> None:
+        """删必填 budget 键 → seat-missing-key（逐键必在场，fail-closed 不静默 clean）。"""
+        import check_seat_caps
+
+        def _drop(d: dict[str, Any], s: str = seat, k: str = key) -> None:
+            d["seat"][s]["budgets"].pop(k)
+
+        errs = check_seat_caps.validate_caps(_mutated(_drop))
+        assert any(
+            _rule_of(e) == RULE_SEAT_MISSING_KEY and key in e for e in errs
+        ), f"dropping {seat}.budgets.{key} must be red (seat-missing-key): {errs}"
+
+    def test_budget_value_wrong_type_red(self) -> None:
+        """budget 值类型错（droid_wall_sec="x"）→ 守卫判 RuntimeError/TypeError 面，
+        不静默 clean（调用方落 exit 2）。"""
+        import check_seat_caps
+
+        def _drift_type(d: dict[str, Any]) -> None:
+            d["seat"]["validator"]["budgets"]["droid_wall_sec"] = "x"
+
+        with pytest.raises((RuntimeError, TypeError)):
+            check_seat_caps.validate_caps(_mutated(_drift_type))
+
 
 # ---------------------------------------------------------------------------
 # 守卫实跑（真树 clean＋tmp 探针树负例，零真树污染）
@@ -517,6 +571,66 @@ class TestGuardNegativeExamples:
         (root / "docs/specs/foreman-caps.v1.toml").write_text("[broken\n", encoding="utf-8")
         proc = _run_guard("--probe-root", str(root))
         assert proc.returncode == 2
+
+    def test_registry_path_is_directory_exit_two(self, tmp_path: Path) -> None:
+        """登记正本路径是目录（IsADirectoryError）→ exit 2，非 exit 1。"""
+        root = tmp_path / "probe"
+        (root / "docs" / "specs").mkdir(parents=True)
+        (root / "docs/specs/foreman-caps.v1.toml").mkdir()
+        proc = _run_guard("--probe-root", str(root))
+        assert proc.returncode == 2, f"directory-as-registry must be an environment error:\n{proc.stderr}"
+        assert "environment error" in proc.stderr
+
+    def test_missing_changes_file_exit_two(self, tmp_path: Path) -> None:
+        """--changes 文件缺席（FileNotFoundError）→ exit 2，非 exit 1。"""
+        root = tmp_path / "probe"
+        (root / "docs" / "specs").mkdir(parents=True)
+        (root / ".github" / "workflows").mkdir(parents=True)
+        (root / "docs/specs/foreman-caps.v1.toml").write_bytes(CAPS_PATH.read_bytes())
+        proc = _run_guard("--probe-root", str(root), "--changes", str(tmp_path / "absent.tsv"))
+        assert proc.returncode == 2, f"missing changes file must be an environment error:\n{proc.stderr}"
+        assert "environment error" in proc.stderr
+
+    def test_wrong_typed_budget_value_exit_two(self, tmp_path: Path) -> None:
+        """budget 值类型错（droid_wall_sec="x"）→ 守卫实跑 exit 2，非 traceback exit 1。"""
+        import check_seat_caps
+
+        root = tmp_path / "probe"
+        (root / "docs" / "specs").mkdir(parents=True)
+        (root / ".github" / "workflows").mkdir(parents=True)
+        bad = copy.deepcopy(_load_caps())
+        bad["seat"]["validator"]["budgets"]["droid_wall_sec"] = "x"
+        (root / "docs/specs/foreman-caps.v1.toml").write_text(_mini_toml(bad), encoding="utf-8")
+        (root / ".github/workflows/team.yml").write_text(
+            (REPO_ROOT / ".github/workflows/team.yml").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        proc = _run_guard("--probe-root", str(root))
+        assert proc.returncode == 2, (
+            f"wrong-typed budget value must be an environment error:\n{proc.stderr}"
+        )
+        assert "environment error" in proc.stderr
+        # 共用实现牙齿一致：同函数直接调用也判 RuntimeError/TypeError 面。
+        with pytest.raises((RuntimeError, TypeError)):
+            check_seat_caps.validate_caps(bad)
+
+    def test_invariants_table_drop_on_probe_tree_exit_two(self, tmp_path: Path) -> None:
+        """删不变式表＋真违规并存的探针树 → exit 2 fail-loud（绝不静默 clean）。"""
+        root = tmp_path / "probe"
+        (root / "docs" / "specs").mkdir(parents=True)
+        (root / ".github" / "workflows").mkdir(parents=True)
+        bad = copy.deepcopy(_load_caps())
+        bad["lock"].pop("budget_invariants")
+        bad["seat"]["validator"]["budgets"]["soft_timeout_sec"] = 400
+        (root / "docs/specs/foreman-caps.v1.toml").write_text(_mini_toml(bad), encoding="utf-8")
+        (root / ".github/workflows/team.yml").write_text(
+            (REPO_ROOT / ".github/workflows/team.yml").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        proc = _run_guard("--probe-root", str(root))
+        assert proc.returncode == 2, (
+            f"registry missing its invariants table must fail loud, got:\n{proc.stderr}"
+        )
 
     def test_changeset_undeclared_exit_one(self, tmp_path: Path) -> None:
         """变更集模式：改登记面且变更集无声明行 → 判词红 exit 1。
