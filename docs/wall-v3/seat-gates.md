@@ -694,7 +694,7 @@ worker job（team.yml worker 步改造）
 |---|---|---|---|
 | ①工具白名单注入 | `api`＋`local_uses` | droid 会话 tools 白名单（卡面工具集；Write/Edit 是否入列随卡面 artifacts 授权） | run_lead.sh:67 `LEAD_ENABLED_TOOLS` 白名单形制（引擎锚 `src/infra_core/engine/droid_review/run_lead.sh:67`） |
 | ②写目标预授权 | `artifacts`（op=workspace-write 面） | F-1 allowed 集合（卡面文件＋handoffs/status 三路径）；越界写实时拒绝（事中守卫，非现行 commit 步事后守卫） | F-1 判词化（out-of-scope-write） |
-| ③令牌 scope 最小化 | `authorization.token_scope` | 环境注入最小集：会话步零 GH_TOKEN（维持现状最小）；commit 步才挂 contents:write | validator 双置空形制（对位 `team.yml:1503-1513`） |
+| ③令牌 scope 最小化 | `authorization.token_scope` | 环境注入最小集：会话步零 GH_TOKEN（维持现状最小）；commit 步才挂 contents:write | validator 双置空形制（对位 `team.yml:1513-1514`） |
 
 生成纪律：包装器生成的会话配置落 `session-config.json`（内容含预算/白名单/写目标/令牌面四节），caps-gate 对平测试断言「会话配置与门清单逐键一致」——配置漂移即红。**包装器即执法点**：预算（本节）、白名单（①）、写边界（②）、令牌（③）四面的执法动作都发生在包装器进程内，会话本体无任何自授途径。
 

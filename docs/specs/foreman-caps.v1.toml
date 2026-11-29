@@ -18,7 +18,10 @@
 # tests/test_seat_caps_contract.py；包装器（目标态）＝scripts/team/run_worker_session.py。
 #
 # 升级闸：改本文件＋caps-gate 守卫本体的变更集必须带
-# `# wall-registry-change: true` 声明行（seat-gates §1.6）。
+# `# wall-registry-change: true` 声明行（seat-gates §1.6；per-face——本文件
+# 的 ``+`` 行含精确声明行即本面声明满足，或 PR body 全局通道）。
+# wall-registry-change: true
+# round-6 变更集声明（anchor 重锚批次）：
 # wall-registry-change: true
 
 schema_version = 1
@@ -214,20 +217,20 @@ guard_test = [
 events_consumed = { wall_outputs = ["lead.processes 矩阵"] }
 events_produced = { wall_patch = ["workers 切片（session_outcome/droid_exit_code/stream_tail_marker by-pid）", "handoff 评论（母单＋子单）"], issues = ["handoff 评论"], git = ["分支 team/issue-N/run-R/<pid> push"] }
 artifacts = [
-    { name = "card-deliverables", op = "workspace-write", path = "卡面 allowed 集合（F-1 载体，team.yml:731 reset --soft 后逐文件比对）", consumers = ["prep", "validate"], note = "写目标唯一工作区面" },
+    { name = "card-deliverables", op = "workspace-write", path = "卡面 allowed 集合（F-1 载体，team.yml:741 reset --soft 后逐文件比对）", consumers = ["prep", "validate"], note = "写目标唯一工作区面" },
     { name = "handoff-md", op = "workspace-write", path = "team/handoffs/<pid>.md", consumers = ["prep", "validate", "recorder"] },
     { name = "status-json", op = "workspace-write", path = "team/status/<pid>.json", consumers = ["prep", "validate"] },
-    { name = "worker-delta", op = "workspace-write", path = "worker-delta.json（write_worker_delta.py，team.yml:836 上墙）", consumers = ["workers-wall-merge"] },
+    { name = "worker-delta", op = "workspace-write", path = "worker-delta.json（write_worker_delta.py，team.yml:847 上墙）", consumers = ["workers-wall-merge"] },
 ]
 state_reads = ["team/foreman-run.json（墙）", "卡面 checks 脚本面"]
 local_uses = ["scripts/team/run_droid_session.py（目标态包装器，零旁路）"]
 probes = "F-1 越界写守卫（现行载体 team.yml:712-743 区段，越界即拒；必死样本=SL-3b，acceptance-line-map §2.4）＋caps-gate 三探针（未登记工具/token 越界/裸跑 droid exec=unregistered-tool-call 必红；必死样本=SL-10a 族＋SL-4 族＋SL-3/RS-2 裸跑载体，acceptance-line-map §2.10/§2.4b/§2.3+§5）"
-callers = { internal = ["workers-wall-merge（delta 并集，team.yml:885 merge_worker_deltas）", "prep（分支 merge 面）"], external = ["无"], workflow = [".github/workflows/team.yml:503"] }
+callers = { internal = ["workers-wall-merge（delta 并集，team.yml:896 merge_worker_deltas）", "prep（分支 merge 面）"], external = ["无"], workflow = [".github/workflows/team.yml:503"] }
 
 [seat.worker.authorization]
 governance_face = "受保护路径面（.github/workflows/**、schemas/**、scripts/team/ 守卫本体不可写；越界=F-1 拒＋out-of-scope-write 双红）"
 audit_face = "caps-gate 审计＋delta 上墙机器分类（write_worker_delta.py 死因三字段）"
-token_scope = "会话步零 GitHub 令牌（现状即最小，锚件 2 §2）；commit 步 GH_TOKEN=github.token（contents: write，push 分支用，team.yml:710）＋BYOM 三件＋FACTORY_API_KEY（team.yml:531/:568，会话模型面）"
+token_scope = "会话步零 GitHub 令牌（现状即最小，锚件 2 §2）；commit 步 GH_TOKEN=github.token（contents: write，push 分支用，team.yml:720）＋BYOM 三件＋FACTORY_API_KEY（team.yml:531/:568，会话模型面）"
 
 [seat.worker.budgets]
 droid_wall_sec = 900
@@ -248,16 +251,16 @@ probe_notes = "worker 是 59 轮四问题②的所在席：900s 执法与会话�
 
 [seat.prep]
 entry = [
-    ".github/workflows/team.yml:936（prep job；workers-wall-merge.outputs.prep_should_run=='true'，I1 读墙 completed_pids）",
+    ".github/workflows/team.yml:947（prep job；workers-wall-merge.outputs.prep_should_run=='true'，I1 读墙 completed_pids）",
     "纯脚本席：无 droid 会话（validator never merges 纪律）",
 ]
 api = [
     "scripts/team.worker_salvage（补卷器）",
-    "scripts/team.merge_worker_deltas（delta 并集面，merge_worker_deltas.py）——候选分支合成面（team.yml:1093 git merge --no-ff 步）现状内嵌 prep job heredoc；merge_worker_branches 独立声明体施工时新建或由该步抽取",
+    "scripts/team.merge_worker_deltas（delta 并集面，merge_worker_deltas.py）——候选分支合成面（team.yml:1104 git merge --no-ff 步）现状内嵌 prep job heredoc；merge_worker_branches 独立声明体施工时新建或由该步抽取",
     { "scripts/team/worker_salvage.py" = ["main"], note = "守卫四条件机器判定 fail-closed（:13 docstring：merged true＋F-1 clean＋checks 全绿且 marker 按内容判红＋会话异常终止）；salvage_pack 独立符号施工时随声明体重构（现行聚合在 worker_salvage.py:430 salvage_packs）" },
 ]
 guard_test = ["tests/test_worker_salvage_*.py（在树测试族）", "tests/test_seat_caps_contract.py"]
-events_consumed = { wall_outputs = ["prep_should_run（team.yml:860）", "workers completed_pids（team.yml:885）"] }
+events_consumed = { wall_outputs = ["prep_should_run（team.yml:871）", "workers completed_pids（delta 并集后上墙，team.yml:896 merge_worker_deltas 调用）"] }
 events_produced = { wall_patch = ["prep 切片", "salvage 记账（salvaged_from_machine 标记）"], issues = ["备料报告评论（母单＋计划单）"], git = ["候选分支 team/issue-N/candidate-R push"] }
 artifacts = [
     { name = "candidate-branch", op = "git-push", path = "team/issue-N/candidate-R", consumers = ["validate"] },
@@ -267,12 +270,12 @@ artifacts = [
 state_reads = ["team/foreman-run.json（墙）", "worker 分支树"]
 local_uses = ["git（merge/ls-remote）", "pytest（全量 600s 超时）", "卡面 checks 复跑（300s 超时）"]
 probes = "原子 probe 逐条登记（round-3 拆原子）：①补卷守卫四条件负例（任一不满足=不补卷，载体=SL-5）；②caps-gate droid 会话禁入探针：prep 出现 droid 会话=unregistered-tool-call 必红（纯脚本席禁 droid，载体=SL-13f，acceptance-line-map §2.13 SL-13f——零 droid 席探针独立载体，prep 面）；③候选分支越权写探针（载体=SL-13b，round-2 已配行）"
-callers = { internal = ["validate（needs.prep.result）"], external = ["无"], workflow = [".github/workflows/team.yml:936"] }
+callers = { internal = ["validate（needs.prep.result）"], external = ["无"], workflow = [".github/workflows/team.yml:947"] }
 
 [seat.prep.authorization]
 governance_face = "受保护路径面（同全席基线）"
 audit_face = "caps-gate 审计＋evidence manifest sha256 全链防篡改"
-token_scope = "GH_TOKEN=github.token（报告/merge 面，team.yml:1321）；无 droid、无 BYOM（锚件 2 §5）"
+token_scope = "GH_TOKEN=github.token（报告/merge 面，team.yml:1332）；无 droid、无 BYOM（锚件 2 §5）"
 
 [seat.prep.budgets]
 pytest_timeout_sec = 600
@@ -286,8 +289,8 @@ probe_notes = "prep 是补卷器（根治第 1 层）与 evidence manifest 防�
 
 [seat.validator]
 entry = [
-    ".github/workflows/team.yml:1382（validate job；needs.prep.result=='success'；revalidate 变体 :1817 哨兵 fail-closed 拒二次）",
-    "scripts/team/run_droid_session.py --role validator（team.yml:1534-1535）",
+    ".github/workflows/team.yml:1393（validate job；needs.prep.result=='success'；revalidate 变体 :1817 哨兵 fail-closed 拒二次）",
+    "scripts/team/run_droid_session.py --role validator（team.yml:1545-1546）",
 ]
 api = [
     "scripts/team.validator_prompt_template（prompt 单源，team.yml:1526）",
@@ -297,7 +300,7 @@ api = [
 ]
 guard_test = ["tests/test_salvage_verdict*.py（在树）", "tests/test_seat_caps_contract.py"]
 events_consumed = { wall_outputs = ["prep 切片", "workers by-pid 死因三映射"], evidence = ["evidence.tar.gz（manifest sha 门）"] }
-events_produced = { wall_patch = ["validation 切片（run_adopt_step.py 采认，team.yml:1721）"], files = ["verdict-partial.json -> verdict-droid.json/md -> verdict.json/md"] }
+events_produced = { wall_patch = ["validation 切片（run_adopt_step.py 采认，team.yml:1732）"], files = ["verdict-partial.json -> verdict-droid.json/md -> verdict.json/md"] }
 artifacts = [
     { name = "verdict-partial", op = "workspace-write", path = "work/verdict-partial.json（salvage_verdict.py:18 PARTIAL_NAME）", consumers = ["recorder", "replan"] },
     { name = "verdict-final", op = "workspace-write", path = "verdict-droid.json / verdict-droid.md", consumers = ["assemble", "replan"] },
@@ -306,7 +309,7 @@ artifacts = [
 state_reads = ["packs/<id>/（证据包，只读）", "team/foreman-run.json（墙）"]
 local_uses = ["scripts/team/run_droid_session.py（包装器）", "recorder 工具（salvage_verdict CLI）"]
 probes = "会话可执行任意命令但零 GitHub 写权（双 token 显式置空）＋caps-gate：validator 出现 GH 写调用=token-scope-violation 必红（必死样本=SL-4 族越权令牌注入，acceptance-line-map §2.4b）；证据防篡改=事后 manifest sha 逐文件复验（必死样本=SL-13c 半套/晚期写翻动变体同面——verdict 粘滞注入即 tamper 面，acceptance-line-map §2.13）"
-callers = { internal = ["replan（should_replan 投影输入）", "assemble（墙 validation 切片）", "revalidate（should_revalidate）"], external = ["无"], workflow = [".github/workflows/team.yml:1382"] }
+callers = { internal = ["replan（should_replan 投影输入）", "assemble（墙 validation 切片）", "revalidate（should_revalidate）"], external = ["无"], workflow = [".github/workflows/team.yml:1393"] }
 
 [seat.validator.authorization]
 governance_face = "受保护路径面（同全席基线）＋证据包不可变面（judge only from the evidence，validator prompt 单源 :101 行内纪律）"
@@ -323,7 +326,7 @@ job_timeout_min = 15
 # soft_timeout_sec=500（体外监督者外层哨兵线，=job 900s−400s）。480 vs 500 两条
 # 墙各守一层；序约束按执行序形态成立（soft >= droid_wall，储备步单独计时）——
 # validator 500<480+120 表面冲突核清不成立（adopt 为会话步后独立 adopt 步，
-# run_adopt_step.py GNU timeout 单独封顶，team.yml:1721），核清留痕全照
+# run_adopt_step.py GNU timeout 单独封顶，team.yml:1732），核清留痕全照
 # seat-gates §2.4，契约按 soft >= droid_wall ＋ soft+adopt <= job*60 形态锁定。
 soft_timeout_formula = "job_timeout_sec - 400（基座=本键 job_timeout_min*60；引擎口径）"
 soft_timeout_sec = 500
@@ -336,12 +339,12 @@ probe_notes = "validator 同时是证据对象构造权单源席（handoff-schem
 
 [seat.replan]
 entry = [
-    ".github/workflows/team.yml:2141（replan job；墙 replan_gate.should_replan 投影）",
-    "scripts/team/run_droid_session.py --role replan（team.yml:2405-2406）",
+    ".github/workflows/team.yml:2152（replan job；墙 replan_gate.should_replan 投影）",
+    "scripts/team/run_droid_session.py --role replan（team.yml:2416-2417）",
 ]
 api = [
     "scripts/team.attribution_reason（归因面，死因叙事按墙面事实分支）",
-    "scripts/team.plan_v2_validator（落单步机器校验：覆盖集、claim 不相交、受保护路径——施工时新建独立声明体；校验逻辑现状内嵌 team.yml:2420『Validate plan v2 and file the revision』步 heredoc，抽独立模块即本键对位物）",
+    "scripts/team.plan_v2_validator（落单步机器校验：覆盖集、claim 不相交、受保护路径——施工时新建独立声明体；校验逻辑现状内嵌 team.yml:2431『Validate plan v2 and file the revision』步 heredoc，抽独立模块即本键对位物）",
     { "scripts/team/attribution_reason.py" = ["blocked_reason", "blocked_report_line", "neutral_attribution"] },
 ]
 guard_test = ["tests/test_replan_*.py（在树族）", "tests/test_seat_caps_contract.py"]
@@ -353,7 +356,7 @@ artifacts = [
 state_reads = ["team/foreman-run.json（墙）", "verdict.json（只读）", "evidence（只读）"]
 local_uses = ["scripts/team/run_droid_session.py（包装器）"]
 probes = "caps-gate：replan 输出因果结论无 evidence_ref= narrative-without-evidence 必红（59 轮四问题①的执法门，handoff-schemas §2/§9；必死样本=SL-3b'，acceptance-line-map §2.4）；「F-1 检查拒绝」推断文案出现即红（钉子反转，handoff-schemas §9.2；必死样本同 SL-3b' 三负例）"
-callers = { internal = ["worker2（plan-v2 矩阵）", "assemble（final 卡）"], external = ["无"], workflow = [".github/workflows/team.yml:2141"] }
+callers = { internal = ["worker2（plan-v2 矩阵）", "assemble（final 卡）"], external = ["无"], workflow = [".github/workflows/team.yml:2152"] }
 
 [seat.replan.authorization]
 governance_face = "受保护路径面（同全席基线）"

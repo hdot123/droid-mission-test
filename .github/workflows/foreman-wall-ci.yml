@@ -62,10 +62,14 @@ jobs:
       # Caps-gate PR 变更集守卫（VAL-CI-001 round-2 收口，PR only）：PR diff
       # base...HEAD 新增行落盘 RUNNER_TEMP 后喂 --pr-diff——已提交的未声明
       # 墙本体变更在此判红（全树模式不执法声明判词；push 腿全树步兜底）。
-      # 声明通道：PR body 含 wall-registry-change: true 字样 → diff 前置
-      # 声明注释行（照引擎 U-3 形制；body 先取值再匹配，不走管道 grep——
-      # pipefail 下 grep -q 提前退出可致 gh SIGPIPE 141 误判「无声明」）。
+      # 声明双通道（round-3 收口）：①PR body 含声明字样 → --changes-text
+      # "$PR_BODY" 全局通道（守卫既有通道，round-3 实测有效；旧 raw 行前置
+      # 废止——守卫只读 + 行，前置行到不了判词）；②文件内 per-face 声明
+      # （每个被触登记面文件的 + 行各须有声明行）。两通道语义见守卫
+      # docstring；步骤 shell 零 if 零 continue-on-error 零掩蔽。
       # base ref 不可解析时回退 PR 事件 base sha，三点 merge-base 语义不变。
+      # round-6 变更集声明（步壳改形批次）：
+      # wall-registry-change: true
       - name: Caps-gate changeset guard (PR only)
         if: github.event_name == 'pull_request'
         env:
@@ -81,11 +85,7 @@ jobs:
             git diff "${{ github.event.pull_request.base.sha }}...HEAD" > "$CHANGES_DIFF"
           fi
           PR_BODY="$(gh pr view "${{ github.event.pull_request.number }}" --json body --jq '.body')"
-          if [[ "$PR_BODY" == *"wall-registry-change: true"* ]]; then
-            printf '# wall-registry-change: true\n' | cat - "$CHANGES_DIFF" > "$CHANGES_DIFF.next"
-            mv "$CHANGES_DIFF.next" "$CHANGES_DIFF"
-          fi
-          python3 scripts/team/check_seat_caps.py --pr-diff "$CHANGES_DIFF"
+          python3 scripts/team/check_seat_caps.py --pr-diff "$CHANGES_DIFF" --changes-text "$PR_BODY"
 
   # 聚合门禁（照引擎 ci-ok 形制，命名契约勿改）：needs 收口守卫位，
   # 判定只认 success——skip/掩蔽腿永不放行，红逐级上传至不可合。

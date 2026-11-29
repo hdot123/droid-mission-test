@@ -215,8 +215,9 @@ def test_caps_changeset_step_wired_pr_only() -> None:
       skip 软出口豁免——本步的门就是事件语境本身）；
     - PR diff base...HEAD 落盘 RUNNER_TEMP 后喂守卫（base ref 不可解析回退
       事件 base sha，三点 merge-base 语义不变）；
-    - 声明通道在场：PR body 检测声明字样 → diff 前置声明注释行（body 先取
-      值再匹配，不走管道 grep）；零 continue-on-error。
+    - 声明双通道接线（round-3 收口）：PR body 先取值后以 --changes-text
+      "$PR_BODY" 喂守卫全局通道（raw 行前置废止——守卫只读 + 行，前置行
+      到不了判词）；零 continue-on-error。
     """
     matches = _caps_changeset_steps()
     assert len(matches) == 1, f"变更集守卫调用应恰有 1 处（found {len(matches)}）"
@@ -229,9 +230,16 @@ def test_caps_changeset_step_wired_pr_only() -> None:
     assert 'git diff "origin/${{ github.base_ref }}...HEAD"' in run, f"三点 merge-base diff 漂移：{run!r}"
     assert "git diff" in run and "...HEAD" in run, "必须 base...HEAD 形态"
     assert "RUNNER_TEMP" in run, "diff 必须落盘 RUNNER_TEMP（多行载荷不过 argv）"
-    assert "gh pr view" in run, "声明通道缺席：PR body 检测必须在场"
-    assert f'== *"{DECLARATION_MARKER}"*' in run, "PR body 声明字样检测漂移"
-    assert "--jq '.body'" in run, "PR body 必须先取值再匹配（pipefail SIGPIPE 面）"
+    assert "gh pr view" in run, "声明通道缺席：PR body 取值必须在场"
+    assert "--jq '.body'" in run, "PR body 必须先取值再传递（pipefail SIGPIPE 面）"
+    # round-3：body 通道改走 --changes-text（全局声明通道），raw 行前置废止。
+    assert '--changes-text "$PR_BODY"' in run, (
+        "PR body 必须经 --changes-text 喂守卫全局通道（raw 行前置到不了判词）"
+    )
+    assert "cat -" not in run or "--changes-text" in run, "raw 前置形态不得回归"
+    assert not re.search(r"printf\s+'# wall-registry-change: true\\n'\s*\|\s*cat", run), (
+        "raw 声明行前置废止（守卫只读 + 行，前置行永远到不了判词）"
+    )
     assert not re.search(r"gh pr view.*\|\s*grep", run), "声明检测不得走管道 grep"
 
 
@@ -446,7 +454,10 @@ class TestWiringLockMutationControls:
     def _ci_text_changeset_step_downgraded() -> str:
         """PR 腿 changeset 步的守卫调用退化为全树模式（--pr-diff 摘除）。"""
         text = _ci_text()
-        needle = "python3 scripts/team/check_seat_caps.py --pr-diff \"$CHANGES_DIFF\""
+        needle = (
+            "python3 scripts/team/check_seat_caps.py --pr-diff \"$CHANGES_DIFF\" "
+            "--changes-text \"$PR_BODY\""
+        )
         assert needle in text, "pr-diff invocation not found in the real workflow"
         return text.replace(needle, "python3 scripts/team/check_seat_caps.py")
 
@@ -799,3 +810,345 @@ class TestWallRegistryChangeChannel:
             "--changes-text", f"note: # {DECLARATION_MARKER}",
         )
         assert declared.returncode == 0, "inline '# ' comment form must count as declaration"
+
+
+class TestPRDiffPerFaceDeclaration:
+    """--pr-diff 声明判定 per-face 语义锁（round-3 收口，守卫直呼）。
+
+    - 每个被触登记面文件的新增行各须有精确声明行（per-face）；
+    - 非登记面文件（README）的声明行不洗白任何被触面（round-3 洗白根因
+      收口——判词按被触面逐面执法）；
+    - --changes-text 全局通道对整个变更集有效（PR body 人侧通道）；
+    - summary.added_lines 只计 ``+`` 行（diff 文件头不入计数——计数面
+      语义稳定，供 CI 仪表读取）。
+    """
+
+    @staticmethod
+    def _two_face_diff(second_face_declared: bool, readme_declared: bool) -> str:
+        def _block(path: str, body: str) -> str:
+            return (
+                f"diff --git a/{path} b/{path}\n"
+                f"--- a/{path}\n"
+                f"+++ b/{path}\n"
+                f"@@ -1,2 +1,3 @@\n"
+                f" context\n{body}"
+            )
+        decl = f"+# {DECLARATION_MARKER}\n"
+        plain = "+touched\n"
+        parts = [_block("docs/specs/foreman-caps.v1.toml", decl)]
+        parts.append(_block(
+            "scripts/team/check_seat_caps.py",
+            decl if second_face_declared else plain,
+        ))
+        if readme_declared:
+            parts.append(_block("README.md", decl))
+        return "\n".join(parts) + "\n"
+
+    def _guard_on_diff(self, tmp_path: Path, diff: str, inline: str = "") -> subprocess.CompletedProcess[str]:
+        diff_file = tmp_path / "probe.diff"
+        diff_file.write_text(diff, encoding="utf-8")
+        return _run_guard("--pr-diff", str(diff_file), *(["--changes-text", inline] if inline else []))
+
+    def test_per_face_missing_in_second_face_is_red(self, tmp_path: Path) -> None:
+        proc = self._guard_on_diff(tmp_path, self._two_face_diff(False, False))
+        assert proc.returncode == 1
+        assert "scripts/team/check_seat_caps.py" in proc.stderr, "缺声明面必须点名"
+        assert "wall-registry-change-undeclared" in proc.stderr
+
+    def test_both_faces_declared_is_green(self, tmp_path: Path) -> None:
+        proc = self._guard_on_diff(tmp_path, self._two_face_diff(True, False))
+        assert proc.returncode == 0, proc.stderr
+
+    def test_readme_declaration_does_not_launder(self, tmp_path: Path) -> None:
+        """round-3 洗白探针：README 声明行 + 第二面无声明 → 仍红。"""
+        proc = self._guard_on_diff(tmp_path, self._two_face_diff(False, True))
+        assert proc.returncode == 1, "非登记面声明不得洗白被触面的缺声明"
+        assert "wall-registry-change-undeclared" in proc.stderr
+
+    def test_changes_text_global_channel_is_green(self, tmp_path: Path) -> None:
+        """全局通道：PR body 声明 → 两面全免（per-face 文件内通道并存）。"""
+        proc = self._guard_on_diff(
+            tmp_path, self._two_face_diff(False, False),
+            inline=f"PR body: {DECLARATION_MARKER}",
+        )
+        assert proc.returncode == 0, proc.stderr
+
+    def test_added_lines_summary_counts_plus_lines_only(self, tmp_path: Path) -> None:
+        diff_file = tmp_path / "probe.diff"
+        diff_file.write_text(self._two_face_diff(True, False), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / CAPS_GUARD_SCRIPT),
+             "--pr-diff", str(diff_file), "--json"],
+            capture_output=True, text=True, timeout=120, cwd=str(REPO_ROOT),
+        )
+        import json as _json
+        payload = _json.loads(proc.stdout)
+        # 两文件：声明行 2（其余是 context 行）；diff 头 2 不入计数。
+        assert payload["summary"]["added_lines"] == 2, (
+            f"added_lines must count only '+' lines (diff headers excluded): "
+            f"{payload['summary']}"
+        )
+
+
+def _step_shell_lines() -> list[str]:
+    """CI changeset 步 run 块逐行提取（真 shell 步原文——端到端复演的真源）。
+
+    端到端负例复演 CI 步 shell 本体（round-3 收口）：从真 workflow 切出
+    changeset 步的 run 块（``run: |`` 续行），逐行原样回放——接线锁断言
+    「步里写了什么」，本切片保证「跑的就是写的那段」。
+    """
+    steps = _caps_changeset_steps()
+    assert len(steps) == 1, "changeset guard step missing"
+    # _steps() 已把 run 块拼成单行（换行归空格）；端到端需要原文逐行，
+    # 故直接从 workflow 文本切 run 块（定界面与 _steps 同形：name 行 → 下一 step）。
+    text = _ci_text()
+    m = re.search(
+        r"^      - name: Caps-gate changeset guard \(PR only\)\n"
+        r"(?:.+\n)*?        run: \|\n((?:          .*\n?)+)",
+        text, re.M,
+    )
+    assert m, "changeset step run block not found in the real workflow"
+    return [ln[10:] if ln.startswith("          ") else ln for ln in m.group(1).splitlines()]
+
+
+def _run_step_shell(
+    step_lines: list[str], workdir: Path, env_extra: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """复演 CI 步 shell：表达式注入＋逐行落盘，bash 执行（步内命令原样生效）。
+
+    CI 步的 run: | 块即一个 bash 脚本；GitHub 先做 ``${{ }}`` 表达式替换
+    再交给 bash——复演必须先走同一替换面（base sha 事件语境由调用方注入），
+    否则 bad substitution 的死法冒充判词红。替换后的行集落盘执行，退出码
+    即 CI 步退出码。GH_TOKEN/事件语境由调用方注入。
+    """
+    import os
+    exprs = env_extra.pop("_PROBE_EXPRS", {})
+    resolved: list[str] = []
+    for ln in step_lines:
+        for key, val in exprs.items():
+            ln = ln.replace("${{ " + key + " }}", val)
+        resolved.append(ln)
+    script = workdir / "ci-step.sh"
+    script.write_text("\n".join(resolved) + "\n", encoding="utf-8")
+    env = dict(os.environ)
+    env.update(env_extra)
+    env.setdefault("GH_TOKEN", "")
+    return subprocess.run(
+        ["bash", str(script)],
+        capture_output=True, text=True, timeout=120, cwd=str(workdir),
+        env=env,
+    )
+
+
+class TestChangesetGuardStepShell:
+    """端到端常驻负例（round-3 收口）：tmp 仓复演 CI changeset 步 shell 本体。
+
+    round-3 实证死因：接线锁只断言步里「写了什么」，raw 前置通道从未被执行
+    过——步 shell 的真行为（body 声明永远到不了判词）无任何测试覆盖。本族
+    在 tmp git 仓（git init＋两 commit）逐态复演步 shell，退出码即判词：
+    - 未声明 commit＋body 无声明 → exit 1（判词红——变更集守卫执法在案）；
+    - 未声明 commit＋body 有声明 → exit 0（--changes-text 通道接通证明）；
+    - 已声明 commit → exit 0（文件内声明通道）；
+    - README 声明洗白探针 → exit 1（per-face 收窄——非登记面声明不洗白）。
+    """
+
+    def _tmp_repo(self, tmp_path: Path) -> Path:
+        """tmp git 仓：caps 注册面快照两 commit（base＋被触改动）。
+
+        步 shell 的 git diff base...HEAD 面向真 commit——负例必须以已提交
+        形态进 diff（round-3 的「已提交变更可判」缺口正是死在未提交探针）。
+        """
+        import os as _os
+        root = tmp_path / "repo"
+        root.mkdir()
+        env_common = {
+            "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+            "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com",
+        }
+        def _git(*args: str) -> None:
+            subprocess.run(
+                ["git", *args], cwd=str(root), check=True, capture_output=True,
+                env={**{k: v for k, v in _os.environ.items() if not k.startswith("GIT_")}, **env_common},
+            )
+        _git("init", "-q", "-b", "main")
+        # base commit：caps 快照（剔除常驻声明行——变更集声明只认 diff 新增行）
+        (root / "docs" / "specs").mkdir(parents=True)
+        (root / ".github" / "workflows").mkdir(parents=True)
+        (root / "scripts" / "team").mkdir(parents=True)
+        caps_text = (REPO_ROOT / "docs/specs/foreman-caps.v1.toml").read_text(encoding="utf-8")
+        (root / "docs/specs/foreman-caps.v1.toml").write_text(
+            "\n".join(ln for ln in caps_text.splitlines() if DECLARATION_MARKER not in ln),
+            encoding="utf-8",
+        )
+        (root / ".github/workflows/team.yml").write_text(
+            (REPO_ROOT / ".github/workflows/team.yml").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        (root / "README.md").write_text("# probe repo\n", encoding="utf-8")
+        # 步 shell 调 scripts/team/check_seat_caps.py（repo 相对路径）——
+        # CI checkout 面含守卫本体，tmp 仓同形（当前工作区形态逐字复制；
+        # caps 快照不携常驻声明行，guard 副本不被步 shell 触及任何登记面）。
+        (root / "scripts/team/check_seat_caps.py").write_text(
+            (REPO_ROOT / "scripts/team/check_seat_caps.py").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        budgets = (REPO_ROOT / "scripts/team/lint_workflow_budgets.py").read_text(encoding="utf-8")
+        (root / "scripts/team/lint_workflow_budgets.py").write_text(budgets, encoding="utf-8")
+        _git("add", "-A")
+        _git("commit", "-qm", "base")
+        # base commit sha 记录（后续 update-ref 用——base 恒指 base commit，
+        # 不随被触 commit 数漂移）。
+        base_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(root),
+            capture_output=True, text=True, check=True,
+            env={**{k: v for k, v in _os.environ.items() if not k.startswith("GIT_")}, **env_common},
+        ).stdout.strip()
+        (tmp_path / "base-sha.txt").write_text(base_sha, encoding="utf-8")
+        return root
+
+    def _commit_undeclared_change(self, root: Path, face_rel: str = "docs/specs/foreman-caps.v1.toml") -> None:
+        """被触 commit：登记面文件追加一行（未带声明）——待判变更集。"""
+        p = root / face_rel
+        p.write_text(p.read_text(encoding="utf-8") + "\n# touched\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "touch face"],
+            cwd=str(root), check=True, capture_output=True,
+            env={
+                "PATH": __import__("os").environ["PATH"],
+                "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+                "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com",
+            },
+        )
+
+    def _run_in_repo(self, tmp_path: Path, pr_body: str) -> subprocess.CompletedProcess[str]:
+        """在 tmp 仓内复演步 shell（checkout 面＝tmp 仓自身，git diff/gh 环境注入）。
+
+        步 shell 逐行执行；checkout／setup-python 两 uses 步不入复演面
+        （uses 步由 Actions runtime 执行，非 run 块语义）。gh pr view 以
+        stub 替身承接（tmp 仓无真 PR——只取 body 文本这一输入面）。
+        """
+        root = tmp_path / "repo"
+        lines = _step_shell_lines()
+        # gh pr view 替身：stdout=body 文本（单值 --jq '.body' 语义）。
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        gh_stub = bin_dir / "gh"
+        gh_stub.write_text(
+            "#!/usr/bin/env bash\nprintf '%s' \"$PROBE_PR_BODY\"\n",
+            encoding="utf-8",
+        )
+        gh_stub.chmod(0o755)
+        # RUNNER_TEMP 落 tmp（步 shell 写 diff 的唯一路径）。
+        runner_temp = tmp_path / "runner-temp"
+        runner_temp.mkdir(exist_ok=True)
+        # CI 语境：origin/<base_ref> 存在（Actions checkout 产生的远端 ref），
+        # 步 shell 首选路径生效；merge-base(diff 两点省略) ＝ base。tmp 仓把
+        # origin/main 打在 base commit 上（本地无真远端，ref 文件同形）。
+        base_sha = (tmp_path / "base-sha.txt").read_text(encoding="utf-8").strip()
+        subprocess.run(
+            ["git", "update-ref", "refs/remotes/origin/main", base_sha],
+            cwd=str(root), check=True, capture_output=True,
+        )
+        env_extra = {
+            "PATH": f"{bin_dir}:{__import__('os').environ['PATH']}",
+            "RUNNER_TEMP": str(runner_temp),
+            "PROBE_PR_BODY": pr_body,
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_BASE_REF": "main",
+            "GITHUB_EVENT_NAME": "pull_request",
+            # GitHub 表达式替换面（Actions 先替换再交 bash——复演同形）。
+            "_PROBE_EXPRS": {
+                "github.base_ref": "main",
+                "github.event.pull_request.base.sha": base_sha,
+                "github.event.pull_request.number": "977",
+                "github.token": "probe-token",
+            },
+        }
+        proc = _run_step_shell(lines, root, env_extra)
+        return proc
+
+    def test_undeclared_commit_body_without_declaration_is_red(self, tmp_path: Path) -> None:
+        """态 1（负例）：未声明 commit＋body 无声明 → 步 shell exit 1。"""
+        self._tmp_repo(tmp_path)
+        root = tmp_path / "repo"
+        self._commit_undeclared_change(root)
+        proc = self._run_in_repo(tmp_path, pr_body="fix: touch the caps registry, nothing special")
+        assert proc.returncode == 1, (
+            f"undeclared commit + declaration-free body must be red "
+            f"(round-3 死通道实证形态):\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        )
+        assert "wall-registry-change-undeclared" in proc.stderr, "判词缺席"
+
+    def test_undeclared_commit_body_with_declaration_is_green(self, tmp_path: Path) -> None:
+        """态 2（body 通道接通证明）：未声明 commit＋body 有声明 → exit 0。
+
+        round-3 实证：raw 前置形态下同输入恒 exit 1（声明到不了判词）；
+        --changes-text 通道下必绿——本测试是「通道接通」的常驻锁。
+        """
+        self._tmp_repo(tmp_path)
+        root = tmp_path / "repo"
+        self._commit_undeclared_change(root)
+        proc = self._run_in_repo(
+            tmp_path,
+            pr_body=f"wall-registry-change: true\n\nfix: touch the caps registry",
+        )
+        assert proc.returncode == 0, (
+            f"body declaration via --changes-text must be green "
+            f"(dead-channel regression = red):\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        )
+
+    def test_declared_commit_is_green(self, tmp_path: Path) -> None:
+        """态 3（文件内通道）：已声明 commit（+ 行带声明）→ exit 0。"""
+        root = self._tmp_repo(tmp_path)
+        p = root / "docs/specs/foreman-caps.v1.toml"
+        p.write_text(
+            p.read_text(encoding="utf-8") + f"\n# {DECLARATION_MARKER}\n# touched\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "declared touch"],
+            cwd=str(root), check=True, capture_output=True,
+            env={
+                "PATH": __import__("os").environ["PATH"],
+                "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+                "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com",
+            },
+        )
+        proc = self._run_in_repo(tmp_path, pr_body="no declaration in body")
+        assert proc.returncode == 0, (
+            f"declared commit must be green:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        )
+
+    def test_readme_declaration_laundering_is_red(self, tmp_path: Path) -> None:
+        """态 4（洗白收口）：未声明 commit＋声明行只落在 README → exit 1。
+
+        round-3 洗白实证根因收口：声明面 per-face 收窄后，非登记面文件的
+        声明行不在任何被触登记面的满足面内——守卫本体/登记面的未声明
+        改动不再能被 README 声明洗白。
+        """
+        self._tmp_repo(tmp_path)
+        root = tmp_path / "repo"
+        self._commit_undeclared_change(root)
+        readme = root / "README.md"
+        readme.write_text(
+            readme.read_text(encoding="utf-8") + f"# {DECLARATION_MARKER}\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "readme declaration"],
+            cwd=str(root), check=True, capture_output=True,
+            env={
+                "PATH": __import__("os").environ["PATH"],
+                "GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
+                "GIT_COMMITTER_NAME": "probe", "GIT_COMMITTER_EMAIL": "probe@example.com",
+            },
+        )
+        proc = self._run_in_repo(tmp_path, pr_body="declaration lives in README only")
+        assert proc.returncode == 1, (
+            f"README-only declaration must NOT launder an undeclared "
+            f"registry-face change:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        )
+        assert "wall-registry-change-undeclared" in proc.stderr, "判词缺席"

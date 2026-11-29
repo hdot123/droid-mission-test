@@ -14,6 +14,7 @@ docs/specs/foreman-caps.v1.toml 的 [lock] 登记面逐一相等——增删席�
 from __future__ import annotations
 
 import copy
+import os
 import subprocess
 import sys
 import tomllib
@@ -529,6 +530,11 @@ class TestGuardOnRealTree:
             assert head_fields[0] == "100755", (
                 f"HEAD mode must be 100755 (exec bit), got: {head.stdout.strip()}"
             )
+        # 磁盘执行位（round-3 折入：git 元数据之外，工作区文件必须真能直跑——
+        # unstaged chmod 644 曾对全锁隐形，直呼形态 exit 126 才暴露）。
+        assert os.access(GUARD, os.X_OK), (
+            f"guard must be executable on disk (X_OK): {oct(GUARD.stat().st_mode)}"
+        )
 
 
 class TestGuardNegativeExamples:

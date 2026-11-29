@@ -34,11 +34,24 @@ strip 后与声明行全等（散文提及、常驻标记、删除行、上下�
 真实执法点是变更集模式（--changes 或 --pr-diff），CI 里由 PR 腿
 changeset 守卫步喂 base...HEAD diff（接线锁见 tests/test_caps_ci_wiring.py）。
 
+声明双通道（round-3 收口，两通道并存，语义有意不同）：
+  1. per-face 文件内声明——变更集内**每个被触登记面文件**的新增行中各须
+     有精确声明行（round-3 收窄：README 等非登记面文件里的声明行不再能
+     洗白守卫本体的未声明改动；被触面各自负责各自的声明）。
+  2. --changes-text 全局声明——PR body／人侧语境的整体声明，对整个变更
+     集有效（CI changeset 步传 PR body）。这是有意的人侧通道：人来声明
+     本 PR 改了墙本体，面文件里就不必逐个塞声明注释行。
+两通道任一满足即 declared；两通道语义由 CI 接线锁与端到端负例
+（tests/test_caps_ci_wiring.py::TestChangesetGuardStepShell）钉住。
+
+# wall-registry-change: true
+
 用法：
     check_seat_caps.py                        # 全树执法（默认；零声明判词）
     check_seat_caps.py --probe-root DIR       # tmp 探针树执法（零真树污染）
     check_seat_caps.py --changes FILE         # 变更集模式（name-status 行）
     check_seat_caps.py --pr-diff FILE|-       # PR 变更集模式（git diff 原文）
+    check_seat_caps.py --changes-text TEXT    # inline 变更集文本（声明扫描）
     check_seat_caps.py --json                 # 机器可读 stdout
 """
 from __future__ import annotations
@@ -92,31 +105,103 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 # elsewhere」散文句也过了 substring 面匹配——改逐行 strip 后全等）。
 _PR_DIFF_ADDED_LINE_RE = re.compile(r"^\+(?!\+\+)")
 _PR_DIFF_HUNK_HEADER_RE = re.compile(r"^@@")
+# diff 文件头行（per-face 声明判定的路径归属锚，round-3；行随 + 行一起
+# 进 added_lines，归属解析见 _declaration_by_file——消费面只认 + 行与
+# diff --git 头，hunk 头/上下文/删除行不入面）。
+_PR_DIFF_FILE_HEADER_RE = re.compile(r"^diff --git a/\S+ b/\S+$")
 
 
 def _added_lines_from_pr_diff(diff_text: str) -> list[str]:
-    """git diff 原文 → 新增行（剥 ``+`` 前缀；hunk 头/上下文/删除行不入面）。"""
+    """git diff 原文 → 声明真源行集：``diff --git`` 文件头＋新增行（剥 ``+``）。
+
+    hunk 头/上下文/删除行不入面。文件头行随行集保留——per-face 声明判定
+    （_declaration_by_file）靠它把 + 行归属到登记面文件；判词本身仍只认
+    + 行（文件头永不匹配声明行形态）。
+    """
     out: list[str] = []
     for line in diff_text.splitlines():
         if _PR_DIFF_HUNK_HEADER_RE.match(line):
             continue
-        if _PR_DIFF_ADDED_LINE_RE.match(line):
-            out.append(line[1:])
+        if _PR_DIFF_FILE_HEADER_RE.match(line) or _PR_DIFF_ADDED_LINE_RE.match(line):
+            out.append(line[1:] if line.startswith("+") else line)
     return out
 
 
 def _declaration_satisfied_by_lines(lines: list[str], inline_text: str = "") -> bool:
-    """声明判词唯一满足面：某一行 strip 后与注释行形态全等（或显式 --changes-text）。
+    """单文件声明满足面：该文件新增行含精确声明行（或显式 --changes-text）。
 
     照引擎「--changes 判词只认注释行，裸字样不构成声明」口径——新增行
     strip 后须与 ``# wall-registry-change: true`` 全等；散文提及（substring
     面匹配）与裸字样行不算声明——round-2 实证「see the ... convention
     elsewhere」散文句在旧 substring 面匹配下过了，必须红。
+
+    ``inline_text`` 是 --changes-text 全局通道（PR body／人侧整体声明），
+    对调用方文件面有效；通道并存语义见模块 docstring。
     """
     if inline_text and WALL_REGISTRY_CHANGE_DECLARATION in inline_text:
         return True
     target = WALL_REGISTRY_CHANGE_DECLARATION_LINE.strip()
     return any(line.strip() == target for line in lines)
+
+
+def _declaration_by_file(
+    changes: list[tuple[str, str]],
+    face_files: list[str],
+    added_lines: list[str],
+    inline_text: str = "",
+) -> list[str]:
+    """per-face 声明判定（round-3 收窄，VAL-CI-001）：逐个被触登记面文件，
+    其 diff 新增行中各须含精确声明行；--changes-text 全局通道对全部被触面
+    有效（PR body 声明＝对整个变更集的全局声明，人侧通道）。
+
+    返回缺声明的登记面清单（空＝declared）。非登记面文件里的声明行不在
+    任何被触面的满足面内——round-3 实证 README 声明行洗白守卫本体未声明
+    改动，登记面文件的 + 行是唯一文件内声明位。
+    """
+    if inline_text and WALL_REGISTRY_CHANGE_DECLARATION in inline_text:
+        return []
+    # 变更集条目（pr-diff 面 head 路径）→ 该路径自身的新增行。
+    lines_by_path: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in added_lines:
+        if line.startswith("diff --git a/"):
+            m = re.match(r"^diff --git a/\S+ b/(\S+)$", line)
+            current = m.group(1) if m else None
+            continue
+        if current is not None:
+            lines_by_path.setdefault(current, []).append(line)
+    if not lines_by_path:
+        # --changes 模式的 added_lines 是裸文本（无 diff 文件头）——
+        # 调用方给的是全变更集合并行；此时按「声明行落在任一被触登记面
+        # 文件内」无法逐文件切分，退化为：文件内声明须在变更集新增行
+        # 全集（与 round-2 语义一致——--changes 探针面单文件粒度不变，
+        # per-face 收窄执法面在 --pr-diff 的真实 CI 通道）。
+        declared_any = any(
+            ln.strip() == WALL_REGISTRY_CHANGE_DECLARATION_LINE.strip()
+            for ln in added_lines
+        )
+        if declared_any:
+            return []
+        return _touched_faces(changes, face_files)
+    missing: list[str] = []
+    for face in _touched_faces(changes, face_files):
+        lines = lines_by_path.get(face, [])
+        if not any(
+            ln.strip() == WALL_REGISTRY_CHANGE_DECLARATION_LINE.strip()
+            for ln in lines
+        ):
+            missing.append(face)
+    return missing
+
+
+def _touched_faces(
+    changes: list[tuple[str, str]], face_files: list[str]
+) -> list[str]:
+    """变更集内被触的登记面文件（词表后缀匹配，与 validate_changeset 同面）。"""
+    return [
+        f for f in face_files
+        if any(p == f or p.endswith(f"/{f}") for _status, p in changes)
+    ]
 
 # 不变式比较器：op 词表一次定死；未知 op＝环境错误（防 [lock] 漂移静默缩执法）。
 _INVARIANT_OPS = {
@@ -364,39 +449,41 @@ def validate_changeset(
     added_lines: list[str],
     inline_text: str = "",
 ) -> list[str]:
-    """变更集模式：改登记面/守卫本体/CI 载体而变更集新增行无声明行 → 判词红。
+    """变更集模式：改登记面/守卫本体/CI 载体而变更集无声明 → 判词红。
 
-    与全树模式共用词表（registry_face_files）；声明真源由调用方给定——
-    --pr-diff 模式＝PR diff 新增行（CI 真实执法点，已提交变更可判），
-    --changes 模式＝工作区文本减 HEAD 文本的 diff 新增行（探针负例面）。
-    常驻声明标记不满足任何模式（那是旧全树语义混入，VAL-CI-001 round-2
-    收口）；散文提及不算——逐行 strip 全等是唯一满足面。
+    与全树模式共用词表（registry_face_files）。声明双通道（模块 docstring
+    ＋round-3 收口）：①per-face 文件内声明——--pr-diff 面（CI 真实执法点，
+    已提交变更可判）逐个被触登记面文件须各有精确声明行于其 ``+`` 行；
+    --changes 探针面（裸文本行集，无文件归属）按全集判定；②--changes-text
+    全局通道——PR body／人侧整体声明对整个变更集有效。散文提及不算——
+    逐行 strip 全等是唯一文件内满足面。
     """
     errs: list[str] = []
     face_files = caps.get("guard", {}).get("registry_face_files") or []
     if not face_files:
         errs.append(f"{RULE_CAPS_SCHEMA_DRIFT}: [guard].registry_face_files empty")
         return errs
-    touched = [p for status, p in changes for f in face_files if p == f or p.endswith(f"/{f}")]
-    declared = _declaration_satisfied_by_lines(added_lines, inline_text)
-    if touched and not declared:
+    missing = _declaration_by_file(changes, face_files, added_lines, inline_text)
+    if missing:
         errs.append(
             f"{RULE_WALL_REGISTRY_CHANGE_UNDECLARED}: registry-face changeset "
-            f"({', '.join(touched)}) lacks '{WALL_REGISTRY_CHANGE_DECLARATION}' "
-            "declaration among added lines"
+            f"({', '.join(missing)}) lacks '{WALL_REGISTRY_CHANGE_DECLARATION}' "
+            "declaration among added lines (per-face: each touched registry file "
+            "needs the declaration, or a global --changes-text/PR-body declaration)"
         )
     return errs
 
 
 def _added_lines(root: Path, changes: list[tuple[str, str]]) -> list[str]:
-    """--changes 模式声明真源：工作区文本减 HEAD 文本的 diff 新增行（裸文本）。
+    """--changes 模式声明真源：工作区文本减 HEAD 文本的 unified diff 行集。
 
-    变更集条目逐文件取 unified diff ＋号行并剥 ``+`` 前缀（与 --pr-diff 面
-    同一裸文本形态）；不可得（路径缺席于 diff 面或读不出）＝该文件零新增
-    行——常驻声明行不自动满足本次变更集。临时子进程只读（git show 至
-    stdout，零写盘）。
+    变更集条目逐文件取 unified diff：``diff --git`` 式文件头归属行（round-3
+    per-face 判定的同形锚）＋ ``+`` 号行剥前缀（与 --pr-diff 面同一行集
+    形态）；不可得（路径缺席于 diff 面或读不出）＝该文件零新增行——常驻
+    声明行不自动满足本次变更集。临时子进程只读（git show 至 stdout，
+    零写盘）。
     """
-    added: list[str] = []
+    lines: list[str] = []
     seen: set[str] = set()
     for _status, path in changes:
         if path in seen:
@@ -416,18 +503,39 @@ def _added_lines(root: Path, changes: list[tuple[str, str]]) -> list[str]:
         except OSError:
             new = ""
         diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))
-        added.extend(line[1:] for line in diff[2:] if line.startswith("+") and not line.startswith("+++"))
-    return added
+        if diff:
+            lines.append(f"diff --git a/{path} b/{path}")
+        lines.extend(line[1:] for line in diff[2:] if line.startswith("+") and not line.startswith("+++"))
+    return lines
 
 
 def _declaration_in_added_lines(added_lines: list[str], inline_text: str = "") -> bool:
-    """兼容别名（F2 钉树调用面）：现真源＝给定新增行的逐行全等面。"""
+    """兼容别名（F2 钉树调用面）：现真源＝给定新增行的逐行全等面。
+
+    round-3 备注：判词主体已收窄为 per-face（_declaration_by_file——CI 的
+    --pr-diff 通道逐被触登记面文件判）；本别名保持单文件行集语义供
+    探针/调用面兼容，不再被生产判词消费。
+    """
     return _declaration_satisfied_by_lines(added_lines, inline_text)
 
 
 def _declaration_in_changeset(changes: list[tuple[str, str]], root: Path, inline_text: str = "") -> bool:
-    """--changes 模式声明判定：工作区减 HEAD 的 diff 新增行。"""
-    return _declaration_satisfied_by_lines(_added_lines(root, changes), inline_text)
+    """--changes 模式声明判定：工作区减 HEAD 的 diff 行集。"""
+    return not _declaration_by_file(
+        changes,
+        list(_face_files_for_compat(root)),
+        _added_lines(root, changes),
+        inline_text,
+    )
+
+
+def _face_files_for_compat(root: Path) -> tuple[str, ...]:
+    """兼容别名的登记面词表读取（判词主体从 caps dict 取，不落此路径）。"""
+    try:
+        face = load_caps(root).get("guard", {}).get("registry_face_files") or []
+        return tuple(face)
+    except RuntimeError:
+        return ()
 
 
 def run_full(root: Path) -> tuple[list[str], dict[str, Any]]:
@@ -501,7 +609,10 @@ def run_pr_diff(root: Path, diff_file: str, inline_text: str = "") -> tuple[list
     CI 的 PR 腿 changeset 守卫步以 ``git diff <base>...HEAD`` 落盘喂入
     （接线锁 tests/test_caps_ci_wiring.py）；已提交的未声明变更（工作区
     与 HEAD 同文，--changes 面恒零新增行）由此可判——VAL-CI-001 round-2
-    缺口的真实执法点。
+    缺口的真实执法点。声明判定 per-face（round-3）：逐个被触登记面文件
+    各须有精确声明行于其 ``+`` 行；--changes-text 全局通道对整个变更集
+    有效。seats 面＝登记正本的登记席数（变更集模式不重执法席位面，
+    seats 键随 summary 报登记口径而非 None——round-3 措辞收口）。
     """
     caps = load_caps(root)
     diff_text = read_pr_diff(diff_file)
@@ -511,8 +622,9 @@ def run_pr_diff(root: Path, diff_file: str, inline_text: str = "") -> tuple[list
     errs.extend(validate_caps(caps))
     summary: dict[str, Any] = {
         "mode": "pr-diff",
+        "seats": len(caps.get("seat") or {}),
         "changed": len(changes),
-        "added_lines": len(added),
+        "added_lines": sum(1 for ln in added if ln.startswith("diff --git ") is False),
         "violations": len(errs),
         "rules": sorted({e.split(":", 1)[0] for e in errs}),
     }

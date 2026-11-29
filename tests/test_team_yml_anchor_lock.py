@@ -258,6 +258,11 @@ ANCHOR_CONTENT: dict[int, tuple[str, ...]] = {
 }
 
 # 主要判据缺失行＝空白/续行锚；其余行号经上表逐条实读填判据（2026-11-29）。
+# 判据方向（round-3 收口，VAL-CI-001/锚锁质量）：判据＝引用句宣称的内容
+# （引用句说「该行是什么」，判据就锁什么）——不是「该行当前恰好是什么」。
+# 后者把错锚钉在错内容上恒绿（round-3 validator 实证 :1382 坏锚 531 全绿）。
+# 判据复核面：test_anchor_criteria_match_citing_sentence 对被重锚行抽引
+# 引用句关键词，判据与句子宣称错位即红。
 def _iter_anchor_refs(text: str):
     """行号 → (显式 N 集, 裸 N 集) 逐行枚举。"""
     for lineno, line in enumerate(text.splitlines(), 1):
@@ -356,3 +361,120 @@ class TestTeamYmlAnchorLock:
                         f"{src}:{lineno} 仍引用 team.yml:4441（round-2 实证："
                         f"该号现为 fi 收尾行，写调用在 :4463）"
                     )
+
+
+# 引用句宣称面（round-3 收口）：引用句 → 宣称关键词，按**引用位点**登记。
+# round-3 validator 实证：判据若从被锚行现状自证（快照锁），坏锚与乱指锚
+# 都恒绿——判据方向必须反过来：引用句说「该行是什么」，锚定行窗口就必须
+# 真有什么。键＝(锚源文件, 引用行号)（位点驱动而非被指行号驱动——乱指锚
+# ``team.yml:3`` 同样落在本执法面内；按被指行号登记会漏掉乱指形态）。
+# 值＝引用句宣称该行必含的关键词（抽自引用句原文）。
+CITING_CLAIMS: dict[tuple[str, int], tuple[str, ...]] = {
+    ("docs/specs/foreman-caps.v1.toml", 220): ("reset --soft",),
+    ("docs/specs/foreman-caps.v1.toml", 223): ("write_worker_delta.py",),
+    ("docs/specs/foreman-caps.v1.toml", 225): ("merge_worker_deltas", "worker:",),
+    ("docs/specs/foreman-caps.v1.toml", 230): ("GH_TOKEN", "WORKER_CI_KEY", "FACTORY_API_KEY"),
+    ("docs/specs/foreman-caps.v1.toml", 251): ("prep:",),
+    ("docs/specs/foreman-caps.v1.toml", 256): ('"merge", "--no-ff"',),
+    ("docs/specs/foreman-caps.v1.toml", 260): ("prep_should_run", "merge_worker_deltas"),
+    ("docs/specs/foreman-caps.v1.toml", 270): ("prep:",),
+    ("docs/specs/foreman-caps.v1.toml", 275): ("GH_TOKEN",),
+    ("docs/specs/foreman-caps.v1.toml", 289): ("validate:",),
+    ("docs/specs/foreman-caps.v1.toml", 290): ("run_droid_session.py", "--role validator"),
+    ("docs/specs/foreman-caps.v1.toml", 300): ("run_adopt_step.py",),
+    ("docs/specs/foreman-caps.v1.toml", 309): ("validate:",),
+    ("docs/specs/foreman-caps.v1.toml", 326): ("run_adopt_step.py",),
+    ("docs/specs/foreman-caps.v1.toml", 339): ("replan:",),
+    ("docs/specs/foreman-caps.v1.toml", 340): ("run_droid_session.py", "--role replan"),
+    ("docs/specs/foreman-caps.v1.toml", 344): ("Validate plan v2",),
+    ("docs/specs/foreman-caps.v1.toml", 356): ("replan:",),
+    ("docs/wall-v3/as-is-capability-inventory.md", 117): ('GITHUB_TOKEN: ""',),
+    ("docs/wall-v3/seat-gates.md", 697): ('GH_TOKEN: ""',),
+}
+
+# 引用句宣称面覆盖范围＝round-3 实证坏锚行族（TOML 全部 job 头/调用面锚＋
+# 两 markdown 置空 env 锚）。扩面同批登记（判据完备性仍由
+# test_known_anchors_have_content_or_whitelist 执法）。
+
+
+class TestAnchorCriteriaQuality:
+    """锚锁质量面（round-3 快照锁缺陷收口）：判据方向＝引用句宣称的内容。
+
+    round-3 validator 实证：旧判据全部从被锚行现状提取——坏锚（:1382 指
+    wall_sync_job.py 行却宣称 validate job）被钉在错内容上 531 全绿；把
+    锚改指 :3（文件头，恰含别的内容判据关键词）同样全绿。缺陷根因＝判据
+    自证。本族按**引用位点**收口（乱指锚 ``:3``/``:2708`` 同样落位——按
+    被指行号登记会漏掉乱指形态）：
+    - 逐位点执法：引用句宣称关键词必须真出现在被指行窗口（错锚即红）；
+    - 判据表同向：ANCHOR_CONTENT 判据须与该位点宣称一致（两表背向漂移即红）；
+    - 锁强度自证（错锚变异的判定面复演）。
+    """
+
+    @pytest.mark.parametrize(
+        "ref",
+        [r for r in ANCHOR_REFS if (r[0], r[1]) in CITING_CLAIMS],
+        ids=[f"{r[0].split('/')[-1]}:{r[1]}->t{r[2]}" for r in ANCHOR_REFS if (r[0], r[1]) in CITING_CLAIMS],
+    )
+    def test_anchor_matches_citing_sentence_claim(self, ref: tuple[str, int, int], team_lines: list[str]):
+        """引用句宣称执法：被指行窗口必须含引用句宣称关键词。
+
+        错锚即红——round-3 复现形态（wrapper 锚乱指 :3/:2708、validate job
+        头指 :1382）各窗口都不含本位点宣称，此断言抓红（旧快照锁对乱指
+        形态恒绿：:3 的现状判据「Foreman pattern」从行现状自证）。
+        """
+        src, docline, n = ref
+        needles = CITING_CLAIMS[(src, docline)]
+        window = team_lines[n - 1 : n + 3]
+        assert any(needle in ln for needle in needles for ln in window), (
+            f"{src}:{docline} -> team.yml:{n} 引用句宣称 {needles!r} 不在该行窗口"
+            f"（锚错位——round-3 快照锁缺陷形态；got {team_lines[n - 1][:120]!r}）"
+        )
+
+    @pytest.mark.parametrize(
+        "n",
+        sorted({r[2] for r in ANCHOR_REFS if (r[0], r[1]) in CITING_CLAIMS}),
+        ids=[f"t{n}" for n in sorted({r[2] for r in ANCHOR_REFS if (r[0], r[1]) in CITING_CLAIMS})],
+    )
+    def test_content_criteria_agrees_with_citing_claim(self, n: int):
+        """判据表同向锁：宣称位点的被指行号，其 ANCHOR_CONTENT 判据须与
+        任一引用它的位点宣称同向（判据含宣称关键词之一）。"""
+        claims = [
+            kws for (src, _dl), kws in CITING_CLAIMS.items()
+            if any(r[0] == src and r[2] == n for r in ANCHOR_REFS if (r[0], r[1]) in CITING_CLAIMS)
+        ]
+        criteria = ANCHOR_CONTENT.get(n)
+        assert criteria is not None, (
+            f"team.yml:{n} 被宣称面引用但 ANCHOR_CONTENT 缺判据（同批补）"
+        )
+        aligned = any(
+            needle in criterion
+            for kws in claims for needle in kws for criterion in criteria
+        )
+        assert aligned, (
+            f"team.yml:{n} 的 ANCHOR_CONTENT 判据 {criteria!r} 与引用句宣称 "
+            f"{claims!r} 错位（判据方向＝引用句宣称的内容，round-3 收口）"
+        )
+
+    def test_wrong_anchor_mutation_is_red(self):
+        """锁强度自证（round-3 缺陷复现面）：锚错位必须可判红。
+
+        round-3 实证形态：把 validate job 锚指到 worker2 job 头（:2708）或
+        文件头（:3）时旧锁 531 全绿（判据从行现状自证）。新锁下两形态各自
+        可判红：引用句宣称不在错锚窗口（判定面直接复演判定结果）。
+        """
+        import sys as _sys
+        mod = _sys.modules[__name__]
+        lines = mod.TEAM_YML.read_text(encoding="utf-8").splitlines()
+        needles = CITING_CLAIMS[("docs/specs/foreman-caps.v1.toml", 290)]
+        for wrong, note in ((2708, "worker2 job head"), (3, "file header")):
+            window = lines[wrong - 1 : wrong + 3]
+            assert not any(needle in ln for needle in needles for ln in window), (
+                f"mutation precondition broken: {note} ({wrong}) must NOT carry the "
+                f"validator wrapper claim {needles!r} — the wrong-anchor scenario "
+                "is no longer reproducible; repoint this test"
+            )
+        # 对照正位：:1545 窗口必须命中宣称（判定面本身工作正常）。
+        ok_window = lines[1544:1548]
+        assert any("run_droid_session.py" in ln for ln in ok_window), (
+            "control: the true anchor :1545 must resolve its claim"
+        )

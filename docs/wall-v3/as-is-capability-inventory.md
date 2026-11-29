@@ -114,7 +114,7 @@
 |---|---|---|
 | **入口** | 两个承载点：①validate 席 prompt 纪律（会话内逐件落盘 verdict-partial.json）；②prep 补卷器机器兜底（死亡工序的 evidence 件由机器补写，标记 salvaged_from_machine） | `team.yml:1526`（validator prompt 单源）、`:1226-1234`（补卷器接线） |
 | **出口** | verdict-partial.json→verdict-droid.json/md→verdict.json/md（墙 validation 切片经 adopt 采认） | `team.yml:1732`（run_adopt_step） |
-| **工具面** | 承载点①：validator 会话工具面（无 GitHub 写权）；承载点②：纯脚本 | `team.yml:1503-1513`（validator 置空 env） |
+| **工具面** | 承载点①：validator 会话工具面（无 GitHub 写权）；承载点②：纯脚本 | `team.yml:1513-1514`（validator 置空 env） |
 | **写目标** | verdict 系列文件与墙切片；补卷器只补缺失件、不碰 worker 已写件（evidence immutability） | `scripts/team/worker_salvage.py:1-:64`（docstring 产品纪律） |
 | **凭证** | 承载点②无 droid 无 BYOM；承载点①同 validator（无 GitHub 令牌） | `team.yml:1474`/`:1501` |
 
