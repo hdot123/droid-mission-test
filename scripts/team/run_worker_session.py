@@ -39,8 +39,22 @@ SESSION_CONFIG_NAME = "session-config.json"
 # 手工名单（名单同源是锁成立的前提）。
 WRAPPER_WRITES_DECLARATION = {
     "schema_version": SESSION_CONFIG_VERSION,
+    # 写点单源：本项直接是 SESSION_CONFIG_NAME（非手写复述）；_worker_write
+    # 在落盘前按此声明校验文件名，未声明的写点必拒启（DL-1/2 方向锁）。
     "session_artifacts": (SESSION_CONFIG_NAME,),
 }
+
+
+def _worker_write(path: Path, text: str) -> None:
+    """包装器唯一写点助手：写前校验文件名在声明集（方向变异必红）。
+
+    生产写点必须经此助手落盘；旁路 `Path(...).write_text(...)` 既不会被
+    计作已声明生成物也会破坏 test_defense_lines_contract 的 AST 绑定判据。
+    """
+    declared = WRAPPER_WRITES_DECLARATION["session_artifacts"]
+    if path.name not in declared:
+        raise WorkerRefuseLaunch(f"undeclared wrapper write: {path.name}")
+    path.write_text(text, encoding="utf-8")
 # 写位沙盒注入面（W-19 根治）：session-config.json 落位目录由环境注入——
 # CI worker/worker2 步注入 $RUNNER_TEMP 派生沙盒目录；未注入回退 cwd（存量
 # 调用面兼容形态）。真树根恒零生成物（canary 对 REPO_ROOT/session-config.json
@@ -250,7 +264,7 @@ def worker_preflight(caps_path: Path, role: str, prompt_file: Path) -> dict[str,
     # 在注入面消除（CI worker 步 cwd=checkout 根，落点=RUNNER_TEMP 沙盒，
     # 真树零生成物——W-19 根治面）。
     config_path = session_config_dir() / SESSION_CONFIG_NAME
-    config_path.write_text(text, encoding="utf-8")
+    _worker_write(config_path, text)
     config["session_config_path"] = str(config_path)
     return config
 

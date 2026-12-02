@@ -1,0 +1,14 @@
+name: defense-lines negative control (E2BIG / GITHUB_ENV append)
+
+# M2 VAL-DEF-002 negative control only — never wired into a live workflow.
+# Deliberately violates the GITHUB_ENV-append arm of the env-volume gate
+# (whole runs JSON appended to the environment file for later steps).
+on: workflow_dispatch
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: GITHUB_ENV append (must be red)
+        run: |
+          echo "DATA_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/team.yml/runs?status=in_progress&per_page=20")" >> "$GITHUB_ENV"

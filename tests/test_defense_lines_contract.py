@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +23,144 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "team"))
 
 import run_worker_session as wrapper
+
+
+def _undeclared_writes(tree: ast.Module) -> list[str]:
+    """AST 判据（守卫与变异负对照共用）：写点实参有没有不在声明集的字面量。"""
+    decl = next(
+        n.value
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        and any(
+            isinstance(t, ast.Name) and t.id == "WRAPPER_WRITES_DECLARATION"
+            for t in n.targets
+        )
+    )
+    declared = {
+        v.value
+        for k, v in zip(decl.keys, decl.values)
+        if isinstance(k, ast.Constant)
+        and k.value == "session_artifacts"
+        and isinstance(v, (ast.Tuple, ast.List, ast.Set))
+        for v in v.elts
+        if isinstance(v, ast.Constant)
+    }
+    out: list[str] = []
+    for n in ast.walk(tree):
+        if not (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "write_text"
+            and isinstance(n.func.value, ast.Call)
+        ):
+            continue
+        # 判据＝写点「目标路径构造」里的字面量文件名（不是写入内容）：
+        # `<dir> / SESSION_CONFIG_NAME` 是本仓唯一合法形态（名字绑声明
+        # 常量）；变异加的 `Path("undeclared-cwd-residue.json")` 即红。
+        target = n.func.value
+        literals = [
+            a.value
+            for a in ast.walk(target)
+            if isinstance(a, ast.Constant) and isinstance(a.value, str)
+        ]
+        for name in literals:
+            if name not in declared:
+                out.append(name)
+    return out
+
+
+def _canary_absence_checks(method: ast.FunctionDef) -> tuple[list[ast.UnaryOp], ast.For | None]:
+    """canary 的 REPO_ROOT 产物不存在断言 + 唯一派生循环（守卫/变异共用）。"""
+    loops = [n for n in ast.walk(method) if isinstance(n, ast.For)]
+    loop = loops[0] if len(loops) == 1 else None
+    checks = [
+        n
+        for n in ast.walk(method)
+        if isinstance(n, ast.UnaryOp)
+        and isinstance(n.op, ast.Not)
+        and isinstance(n.operand, ast.Call)
+        and isinstance(n.operand.func, ast.Attribute)
+        and n.operand.func.attr == "exists"
+        and isinstance(n.operand.func.value, ast.BinOp)
+        and isinstance(n.operand.func.value.left, ast.Name)
+        and n.operand.func.value.left.id == "REPO_ROOT"
+    ]
+    return checks, loop
+
+
+def _canary_has_single_derived_exclusion(method: ast.FunctionDef) -> bool:
+    """合法性＝恰好两条 REPO_ROOT 不存在断言：一条固定哨兵、一条派生循环。
+
+    循环外手种第二个排除名（明写文件或符号绑定都会构成第三条）即红。
+    """
+    checks, loop = _canary_absence_checks(method)
+    if loop is None:
+        return False
+    in_loop = {id(n) for n in ast.walk(loop)}
+    derived = [
+        n
+        for n in checks
+        if isinstance(n.operand.func.value.right, ast.Name)
+        and n.operand.func.value.right.id == "artifact"
+    ]
+    return (
+        len(checks) == 2
+        and len(derived) == 1
+        and id(derived[0]) in in_loop
+    )
+
+
+def _canary_method(tree: ast.Module) -> ast.FunctionDef:
+    return next(
+        n
+        for cls in tree.body
+        if isinstance(cls, ast.ClassDef) and cls.name == "TestFamilyRegistry"
+        for n in cls.body
+        if isinstance(n, ast.FunctionDef)
+        and n.name == "test_samples_write_only_inside_tmp"
+    )
+
+
+def _write_site_uses_declared_constant(tree: ast.Module) -> bool:
+    """写点是否用声明常量做文件名（非字面量复述）——真绑定判据。"""
+    fn = next(
+        n
+        for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == "_worker_write"
+    )
+    # 唯一写点助手：落盘前必须按声明集校验文件名（方向锁真正生效处），
+    # 且声明项在 AST 上引用 SESSION_CONFIG_NAME（见 test_declaration_binding...）。
+    reads_declaration = any(
+        isinstance(n, ast.Assign)
+        and any(
+            isinstance(t, ast.Name) and t.id == "declared" for t in n.targets
+        )
+        and any(
+            isinstance(c, ast.Name) and c.id == "WRAPPER_WRITES_DECLARATION"
+            for c in ast.walk(n)
+        )
+        for n in ast.walk(fn)
+    )
+    gates_write_on_declaration = any(
+        isinstance(n, ast.If)
+        and "declared" in ast.unparse(n.test)
+        and any(
+            isinstance(c, ast.Call)
+            and isinstance(c.func, ast.Name)
+            and c.func.id == "WorkerRefuseLaunch"
+            for c in ast.walk(n)
+        )
+        for n in ast.walk(fn)
+    )
+    writes_via_path = any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "write_text"
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "path"
+        for n in ast.walk(fn)
+    )
+    return reads_declaration and gates_write_on_declaration and writes_via_path
 
 
 class TestWrapperWritesSameDirectionLock:
@@ -35,8 +174,72 @@ class TestWrapperWritesSameDirectionLock:
         # 持久化写入点唯一来源（preflight 真落点）也须在此声明中。
         assert wrapper.SESSION_CONFIG_NAME in artifacts
 
+    def test_declaration_binding_is_read_from_the_real_write_site(self):
+        """声明必须绑定到真实写点（AST 取证，不接受手写复述常量名）。
+
+        run_worker_session 唯一的 session-config 落盘点必须使用声明项，
+        且声明的 session_artifacts 直接引用同一常量（无第二个写死字面量）。
+        """
+        source = (ROOT / "scripts" / "team" / "run_worker_session.py").read_text(
+            encoding="utf-8"
+        )
+        tree = ast.parse(source)
+        decl_node = next(
+            n.value
+            for n in tree.body
+            if isinstance(n, ast.Assign)
+            and any(
+                isinstance(t, ast.Name) and t.id == "WRAPPER_WRITES_DECLARATION"
+                for t in n.targets
+            )
+        )
+        artifacts_value = next(
+            v
+            for k, v in zip(decl_node.keys, decl_node.values)
+            if isinstance(k, ast.Constant) and k.value == "session_artifacts"
+        )
+        assert isinstance(artifacts_value, (ast.Tuple, ast.List, ast.Set))
+        assert len(artifacts_value.elts) == 1, (
+            "declaration must list exactly one wrapper session artifact"
+        )
+        elt = artifacts_value.elts[0]
+        assert isinstance(elt, ast.Name) and elt.id == "SESSION_CONFIG_NAME", (
+            "session_artifacts must bind the same constant used by the real write site"
+        )
+
+        write_fn = next(
+            n
+            for n in tree.body
+            if isinstance(n, ast.FunctionDef) and n.name == "worker_preflight"
+        )
+        helper = next(
+            n
+            for n in tree.body
+            if isinstance(n, ast.FunctionDef) and n.name == "_worker_write"
+        )
+        writes = [
+            n
+            for n in ast.walk(helper)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "write_text"
+        ]
+        assert writes, "no write_text call found in the single write helper"
+        assert any(
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id == "_worker_write"
+            for n in ast.walk(write_fn)
+        ), "worker_preflight must route its write through the declared helper"
+        assert _write_site_uses_declared_constant(tree), (
+            "real write site must use the declared SESSION_CONFIG_NAME"
+        )
+        assert not _undeclared_writes(tree), (
+            f"undeclared write at real write site: {_undeclared_writes(tree)}"
+        )
+
     def test_canary_exclusion_derives_from_declaration(self):
-        """canary :362 的排除名单由声明派生（禁第二份写死名单）。"""
+        """canary :362 的排除名单全部来自派生循环（禁第二份写死名单）。"""
         canary = (ROOT / "tests" / "test_wall_v3_must_die.py").read_text(encoding="utf-8")
         assert "WRAPPER_WRITES_DECLARATION" in canary, (
             "canary must consume the wrapper's machine-readable writes declaration"
@@ -45,6 +248,82 @@ class TestWrapperWritesSameDirectionLock:
             "canary must not keep a second hand-maintained exclusion name"
         )
         assert 'for artifact in run_worker_session.WRAPPER_WRITES_DECLARATION[' in canary
+        # AST 精确计数：canary 方法里 REPO_ROOT/... 的「不存在」断言有且只有
+        # 一条且位于派生循环体内——循环外手写第二个排除名即红。
+        tree = ast.parse(canary)
+        method = _canary_method(tree)
+        checks, loop = _canary_absence_checks(method)
+        assert loop is not None, "canary must contain exactly one derived exclusion loop"
+        assert ast.unparse(loop.iter) == "run_worker_session.WRAPPER_WRITES_DECLARATION['session_artifacts']"
+        assert len(checks) == 2, (
+            "artifact-absence checks must be exactly one sentinel + one derived loop body"
+        )
+        assert _canary_has_single_derived_exclusion(method), (
+            "the artifact-absence check must live inside the derived loop and be unique"
+        )
+
+    def test_negative_control_planted_second_hardcoded_exclusion_is_red(self, tmp_path):
+        """方向变异：在 canary 派生循环外种第二个写死排除名 → 本守卫必红。
+
+        本测试是上一条 AST 精确计数守卫的负对照：把变异后的 canary 文件
+        喂给同一套 AST 检查，必须检出「循环外的 REPO_ROOT 不存在断言」。
+        """
+        import shutil
+
+        tree = tmp_path / "tree" / "tests"
+        tree.mkdir(parents=True)
+        shutil.copy(ROOT / "tests" / "test_wall_v3_must_die.py", tree / "test_wall_v3_must_die.py")
+        canary = tree / "test_wall_v3_must_die.py"
+        text = canary.read_text(encoding="utf-8")
+        needle = "        for artifact in run_worker_session.WRAPPER_WRITES_DECLARATION[\"session_artifacts\"]:"
+        assert needle in text
+        text = text.replace(
+            needle,
+            '        assert not (REPO_ROOT / "ghost-config.json").exists()\n' + needle,
+        )
+        canary.write_text(text, encoding="utf-8")
+        # 同一个 AST 判据在变异副本上必须红、在原版上必须绿（非恒红式）。
+        assert not _canary_has_single_derived_exclusion(_canary_method(ast.parse(text)))
+        clean = ast.parse(
+            (ROOT / "tests" / "test_wall_v3_must_die.py").read_text(encoding="utf-8")
+        )
+        assert _canary_has_single_derived_exclusion(_canary_method(clean))
+
+    def test_negative_control_undeclared_write_at_write_site_is_red(self, tmp_path):
+        """方向变异：在真实写点注入不声明的 cwd 写 → 绑定守卫必红。
+
+        变异的包装器副本在 worker_preflight 里加一行 cwd 相对写；本测试
+        用与 test_declaration_binding_is_read_from_the_real_write_site 相同的
+        AST 判据检查副本，必须检出「写点用了未声明名字」。
+        """
+        import shutil
+
+        tree = tmp_path / "tree"
+        (tree / "scripts" / "team").mkdir(parents=True)
+        shutil.copy(ROOT / "scripts" / "team" / "run_worker_session.py", tree / "scripts" / "team" / "run_worker_session.py")
+        wrapper_src = tree / "scripts" / "team" / "run_worker_session.py"
+        text = wrapper_src.read_text(encoding="utf-8")
+        needle = "    _worker_write(config_path, text)\n"
+        assert needle in text
+        # 变异：绕过助手，在写点处直接落一个未声明的 cwd 生成物（W-19 死法）。
+        text = text.replace(
+            needle,
+            needle + '    Path("undeclared-cwd-residue.json").write_text("{}", encoding="utf-8")\n',
+        )
+        wrapper_src.write_text(text, encoding="utf-8")
+        mutated = ast.parse(wrapper_src.read_text(encoding="utf-8"))
+        undeclared = _undeclared_writes(mutated)
+        assert "undeclared-cwd-residue.json" in undeclared, (
+            f"mutation must be detected by the shared AST criterion: {undeclared}"
+        )
+        # 判据本身必须在未变异原版上为零命中（负对照不是恒红式）。
+        clean = ast.parse((ROOT / "scripts" / "team" / "run_worker_session.py").read_text(encoding="utf-8"))
+        assert _undeclared_writes(clean) == []
+        # 运行时负对照：助手对未声明写必须拒启（不是只靠 AST 提醒）。
+        import pytest as _pytest
+
+        with _pytest.raises(wrapper.WorkerRefuseLaunch):
+            wrapper._worker_write(Path("undeclared-cwd-residue.json"), "{}")
 
     def test_negative_control_declared_extra_artifact_makes_canary_red(self, tmp_path):
         """声明集增删一项即红：篡改声明副本，canary 派生断言必红。
@@ -135,19 +414,64 @@ class TestEnvBulkGate:
         assert proc.returncode == 1
         assert "E2BIG" in proc.stderr, proc.stderr
 
-    def test_negative_control_bare_export_and_github_env_both_red(self, tmp_path):
-        for i, poison in enumerate(
-            (
-                "          export RUNS_JSON\n",
-                '          echo "DATA_JSON=[]" >> "$GITHUB_ENV"\n',
-            )
-        ):
-            wf = tmp_path / f"bad-{i}.yml"
-            wf.write_text("name: bad\nsteps:\n  run: |\n" + poison, encoding="utf-8")
-            proc = self._run_lint(wf)
-            assert proc.returncode == 1 and "E2BIG" in proc.stderr, (
-                f"poison #{i} must be red: {proc.stderr}"
-            )
+    @staticmethod
+    def _isolated_dir(tmp_path: Path, tag: str) -> Path:
+        """每毒一个独立目录——lint 会扫 --workflow 同目录全部 *.yml 兄弟，
+        共享 tmp_path 会让一条禁令被兄弟样本的违规假红（DL-3 根因）。"""
+        d = tmp_path / tag
+        d.mkdir()
+        return d
+
+    @staticmethod
+    def _assert_red_for_arm(workflow: Path, arm: str):
+        d = workflow.parent
+        siblings = [p.name for p in d.glob("*.yml") if p.name != workflow.name]
+        assert not siblings, f"poison directory must contain a single sample: {siblings}"
+        proc = TestEnvBulkGate._run_lint(workflow)
+        assert proc.returncode == 1 and "E2BIG" in proc.stderr, (
+            f"{arm} poison must be red: {proc.stderr}"
+        )
+        assert arm in proc.stderr, f"{arm} arm must be named in the verdict: {proc.stderr}"
+
+    def test_bare_export_arm_is_independently_red(self, tmp_path: Path):
+        """arm 1/3：bare `export RUNS_JSON`（无右值）——单一孤立毒样本。"""
+        d = self._isolated_dir(tmp_path, "bare")
+        wf = d / "bad.yml"
+        wf.write_text("name: bad\nsteps:\n  run: |\n      export RUNS_JSON\n", encoding="utf-8")
+        self._assert_red_for_arm(wf, "without a bounded channel")
+
+    def test_export_assignment_arm_is_independently_red(self, tmp_path: Path):
+        """arm 2/3：单行 `export JSON=$(...)`——单一孤立毒样本。"""
+        d = self._isolated_dir(tmp_path, "assign")
+        wf = d / "bad.yml"
+        wf.write_text(
+            "name: bad\nsteps:\n  run: |\n      export RUNS_JSON=$(gh api repos/x)\n",
+            encoding="utf-8",
+        )
+        self._assert_red_for_arm(wf, "large JSON payload into env")
+
+    def test_github_env_append_arm_is_independently_red(self, tmp_path: Path):
+        """arm 3/3：向 `$GITHUB_ENV` 追加大 JSON——单一孤立毒样本。"""
+        d = self._isolated_dir(tmp_path, "env")
+        wf = d / "bad.yml"
+        wf.write_text(
+            'name: bad\nsteps:\n  run: |\n      echo "DATA_JSON=[]" >> "$GITHUB_ENV"\n',
+            encoding="utf-8",
+        )
+        self._assert_red_for_arm(wf, "appends a JSON payload to GITHUB_ENV")
+
+    def test_each_committed_sample_locks_its_own_arm(self, tmp_path: Path):
+        """三个 committed 样本逐一带进独立目录，一条正则只能由自己的样本判红。"""
+        fixtures = (
+            ("env-bulk-bare-export.yml", "without a bounded channel"),
+            ("env-bulk-export-assignment.yml", "large JSON payload into env"),
+            ("env-bulk-github-env.yml", "appends a JSON payload to GITHUB_ENV"),
+        )
+        for i, (name, arm) in enumerate(fixtures):
+            d = self._isolated_dir(tmp_path, f"fixture-{i}")
+            wf = d / "sample.yml"
+            wf.write_bytes((ROOT / "tests" / "fixtures" / "defense" / name).read_bytes())
+            self._assert_red_for_arm(wf, arm)
 
 
 class TestReplayAlwaysOn:
