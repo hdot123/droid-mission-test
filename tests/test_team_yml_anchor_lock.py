@@ -68,6 +68,59 @@ def _range_refs() -> list[tuple[str, int, str, int, int]]:
 
 RANGE_REFS = _range_refs()
 
+# 区间 END 内容判据（R2 盲区 2）：只查序与界不够——stale-but-ordered 的
+# END（如 :2282 vs :2288）两端都合法，但 END 行内容已漂移。判据按区间
+# **起点**登记（而非 (a,b) 精确对）：起点引用语义固定，END stale 变异
+# 改变的是终点，按起点查判据才能抓到变异（变异 :2276-2288 -> :2276-2282
+# 必红）。关键词取散文宣称文本，不是从当前行快照自证。
+RANGE_END_CLAIMS: dict[int, tuple[str, ...]] = {
+    # 起点 -> END 行必含关键词（取自引用散文宣称的块内容/端点语义）
+    31: ("pull-requests: write",),                   # permissions: 块尾
+    117: ("x-ci-key",),                              # lead BYOM 区段尾
+    203: ("--prompt-file", "run_droid_session.py"),  # lead 包装调用段尾
+    1407: ("GH_TOKEN:",),                            # validator job 双置空
+    1519: ("GH_TOKEN:",),                            # validator step 双置空
+    2227: ("GH_TOKEN:",),                            # replan 会话零 token
+    2276: ("r2_manifest",),                          # 死因推断段落单步（R2 变异靶）
+    2412: ("run_droid_session.py",),                 # replan 包装调用段尾
+    2429: ("Validate plan v2",),                     # 落单步
+}
+
+def _team_line(n: int, team_lines: list[str] | None = None) -> str:
+    lines = team_lines if team_lines is not None else TEAM_YML.read_text(encoding="utf-8").splitlines()
+    return lines[n - 1] if 1 <= n <= len(lines) else ""
+
+
+def range_end_content_ok(a: int, b: int, team_lines: list[str] | None = None) -> bool:
+    """单区间 END 内容判据：登记了判据的起点，其 END 行须命中宣称关键词。"""
+    claims = RANGE_END_CLAIMS.get(a)
+    if not claims:
+        return True
+    lines = team_lines if team_lines is not None else TEAM_YML.read_text(encoding="utf-8").splitlines()
+    if not (1 <= a <= len(lines) and 1 <= b <= len(lines)):
+        return False
+    return any(k in _team_line(b, lines) for k in claims)
+
+
+def range_content_problems(
+    refs: list[tuple[str, int, str, int, int]] | None = None,
+    team_lines: list[str] | None = None,
+) -> list[str]:
+    """真判定函数：全区间面序/界＋END 内容判据。供负对照变异复演直接调用。"""
+    problems: list[str] = []
+    lines = team_lines if team_lines is not None else TEAM_YML.read_text(encoding="utf-8").splitlines()
+    for src, lineno, tok, a, b in refs if refs is not None else RANGE_REFS:
+        if a > b:
+            problems.append(f"{src}:{lineno} {tok} 倒置（A>B）")
+        if not (1 <= a <= len(lines) and 1 <= b <= len(lines)):
+            problems.append(f"{src}:{lineno} {tok} 越界")
+        elif not range_end_content_ok(a, b, lines):
+            problems.append(
+                f"{src}:{lineno} {tok} END stale: team.yml:{b} 缺判据 "
+                f"{RANGE_END_CLAIMS.get(a)!r}"
+            )
+    return problems
+
 # 历史 by-design 锚（``历史锚``语义标注同行在案；指向 F3 接线前树/设计稿
 # 写作时点，不做 HEAD 内容断言——round-4/5 逐处实读裁定留痕）。
 # 键＝(行号集合的 frozenset 判据, 源文件)，值＝白名单理由。
@@ -351,46 +404,52 @@ class TestTeamYmlRangeLock:
             )
 
     def test_inverted_range_negative_control_is_red(self):
-        """负对照（锁强度自证）：倒置区间必须被 test_ranges_ordered_and_in_bounds
-        判红——变异注入复演判定面，防本族退化成恒绿装饰。"""
-        offending = [(s, l, t, a, b) for s, l, t, a, b in RANGE_REFS if a > b]
-        assert not offending, (
-            f"当前树存在倒置区间锚（真实违例，非变异）：{offending[:3]}"
+        """真实负对照：对 RANGE_REFS **副本**做 stale-END 变异，真判定函数必红。
+
+        R2 实证：旧的两个负对照硬编码 (1407<=1402)/(99999>total) 恒真，
+        在好/坏两树都过＝装饰。本测试把 :2276-2288 的 END 变异成 R2
+        stale 值 :2270-2282（序与界仍合法），调用真判定函数 range_content_problems
+        直接判红——判据来自散文宣称，不是从当前行快照自证。
+        """
+        import copy as _copy
+
+        mutated = _copy.deepcopy(RANGE_REFS)
+        target = next(
+            (i for i, r in enumerate(mutated)
+             if r[0].endswith("设计稿-v3.md") and r[1] == 428 and (r[3], r[4]) == (2276, 2288)),
+            None,
         )
-        # 判定面复演：注入一条倒置区间，断言有序性判定器必判红。
-        mutated = ("tests/test_mutation", 0, "team.yml:1407-1402", 1407, 1402)
-        with pytest.raises(AssertionError, match="倒置"):
-            a, b = mutated[3], mutated[4]
-            assert a <= b, (
-                f"{mutated[0]}:{mutated[1]} 区间锚 {mutated[2]} 倒置（A>B）——区间两端必须同移保持"
-                f"有序（w19 scrutiny R1 实证形态：起点移、尾端 stale）"
-            )
+        assert target is not None, "变异基线：设计稿:428 :2276-2288 不在 RANGE_REFS 面"
+        src, lineno, _tok, a, _b = mutated[target]
+        mutated[target] = (src, lineno, ":2270-2282", a, 2282)
+        problems = range_content_problems(mutated)
+        assert any("2282" in p for p in problems), (
+            f"stale-END 变异必须被真检测器判红，实际 problems={problems[:5]}"
+        )
+        # 正对照：未变异树零 problems（判定面本身正常）。
+        assert not range_content_problems(), (
+            f"未变异树存在真实违例：{range_content_problems()[:5]}"
+        )
 
     def test_out_of_bounds_negative_control_is_red(self):
-        """负对照：越界区间必须被存在性判定器判红。"""
-        mutated = ("tests/test_mutation", 0, "team.yml:99999-100001", 99999, 100001)
-        total = TEAM_YML.read_text(encoding="utf-8").splitlines().__len__()
-        with pytest.raises(AssertionError, match="越界"):
-            a, b = mutated[3], mutated[4]
-            assert 1 <= a <= total and 1 <= b <= total, (
-                f"{mutated[0]}:{mutated[1]} 区间锚 {mutated[2]} 越界（team.yml 共 {total} 行）"
-            )
+        """负对照：越界端点真实判定——变异 RANGE_REFS 副本的 END 为越界号，
+        真判定函数 range_content_problems 必判红（取代旧恒真式）。"""
+        import copy as _copy
+
+        total = len(TEAM_YML.read_text(encoding="utf-8").splitlines())
+        mutated = _copy.deepcopy(RANGE_REFS)
+        first = mutated[0]
+        s, dl, tok, a, _ = first
+        mutated[0] = (s, dl, tok, a, total + 1000)
+        problems = range_content_problems(mutated)
+        assert any("越界" in p for p in problems), (
+            f"越界变异必须被真检测器判红，实际 problems={problems[:5]}"
+        )
 
     def test_range_endpoints_resolve_content(self, team_lines: list[str]):
-        """两端内容存在性：区间每端所引行必须落在 team.yml 行数内（越界＝
-        stale 锚形态）。空行端点不判死：区间语义允许块尾边界落在空白分隔行
-        （如 env 区段尾），端点越界才是 stale 的机器可判形态。"""
-        out = []
-        seen = set()
-        for src, lineno, tok, a, b in RANGE_REFS:
-            for n in (a, b):
-                if (src, n) in seen:
-                    continue
-                seen.add((src, n))
-                if not 1 <= n <= len(team_lines):
-                    out.append(f"{src}:{lineno} {tok} 端点 team.yml:{n} 越界")
-        assert not out, f"区间端点越界（stale 锚形态）：{out[:10]}"
-
+        """区间端点：界内＋登记区间的 END 内容判据（替代旧 bounds-only 冗余测试）。"""
+        problems = range_content_problems(team_lines=team_lines)
+        assert not problems, f"区间端点 stale/越界/内容漂移：{problems[:10]}"
 
 class TestTeamYmlAnchorLock:
     """逐锚解析锁：全树 team.yml:N 引用对 HEAD 逐条断言。"""

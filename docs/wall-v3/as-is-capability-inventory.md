@@ -140,7 +140,7 @@
 2. **59 轮四问题全部在「零逃逸」已宣称判据集（I1-I8）之外**——机制解释见 §10。
 3. **版本口径漂移**：team.yml:7 标 v2.7.0；README 交付段标 v2.9/v2.10（README 段落随版本演化漂移，本件不锚行号，以 team.yml:7 为锚定对照）。
 4. **工人预算账面化**：墙 budgets.roles.worker.droid_wall_sec=900（`foreman_run_lib.py:56-57`）不接线；执行预算硬编码在裸跑命令里（原 team.yml:599/:2784——历史锚；F3 废止后经包装器 :609/:2811）；budgets lint 明文豁免该形态（`lint_workflow_budgets.py:43-51`）。
-5. **PAT 展开位点全树 8 处**（`${{ secrets.PROJECTS_STATE_PAT }}` 展开行口径）：assemble 写板（team.yml:4465）＋env-check 探板两行（env-check.yml:86 gate 步注入／:240 wall 步再展开）＋I8 编排器 5 行（i8-zero-escape-live-orchestrator.yml:102/:184/:258/:310/:347）；另 env-check.yml:195 为板面探测真消费行（脚本读值，非 `${{ secrets.* }}` 展开，不计入 8 处）。与本件早期口径「PAT 只在两处」的差异＝后者漏计 env-check wall 步与编排器位点——**本句不作 PAT 消费点全集用，全集以主稿 §3.4 台账⑤（全树 8 行，含 consumes 锚集）为唯一陈述处**；与会话凭证（BYOM 三件＋FACTORY_API_KEY）已分离，但会话凭证在 8 个 droid 步重复展开无席位差异（lead :120/:157、worker :531/:568、validate :1474/:1512、replan :2189/:2220、worker2 :2736/:2768、validate2 :3727/:3760、revalidate2 :4137/:4169、revalidate :1894/:1927）。
+5. **PAT 展开位点全树 8 处**（`${{ secrets.PROJECTS_STATE_PAT }}` 展开行口径）：assemble 写板（team.yml:4465）＋env-check 探板两行（env-check.yml:86 gate 步注入／:240 wall 步再展开）＋I8 编排器 5 行（i8-zero-escape-live-orchestrator.yml:102/:184/:258/:310/:347）；另 env-check.yml:195 为板面探测真消费行（脚本读值，非 `${{ secrets.* }}` 展开，不计入 8 处）。与本件早期口径「PAT 只在两处」的差异＝后者漏计 env-check wall 步与编排器位点——**本句不作 PAT 消费点全集用，全集以主稿 §3.4 台账⑤（全树 8 行，含 consumes 锚集）为唯一陈述处**；与会话凭证（BYOM 三件＋FACTORY_API_KEY）已分离，但会话凭证在 8 个 droid 步重复展开无席位差异（lead :120/:157、worker :531/:568、validate :1480/:1518、replan :2195/:2226、worker2 :2742/:2774、validate2 :3739/:3772、revalidate2 :4149/:4181、revalidate :1900/:1933）。
 
 ---
 
@@ -215,9 +215,9 @@
 | worker | team.yml:503 | **包装 :609** | foreman_run_lib.py:56-57（900，账面不接线；C1 迁移后基座键 job_timeout_min） | :531/:568/:710 |
 | workers-wall-merge | team.yml:868 | 纯脚本 | — | 无 secret |
 | prep | team.yml:953 | 纯脚本 | 步级 600s/300s（:1229 区段） | :1327 |
-| validate | team.yml:1399 | 包装 :1540 | foreman_run_lib.py:45-48（480/120） | :1474/:1512（零 GH 权 :1401-1402/:1513-1514） |
+| validate | team.yml:1399 | 包装 :1540 | foreman_run_lib.py:45-48（480/120） | :1480/:1518（零 GH 权 :1407-1408/:1519-1520） |
 | revalidate | team.yml:1796 | 包装 :1955 | 同 validate | :1900/:1933/:1804-1805 |
-| replan | team.yml:2158 | 包装 :2422 | foreman_run_lib.py:51-53（480） | :2220（会话零 token :2221-2222；落单 :2434） |
+| replan | team.yml:2158 | 包装 :2422 | foreman_run_lib.py:51-53（480） | :2226（会话零 token :2227-2228；落单 :2440） |
 | worker2 | team.yml:2714 | **包装 :2811** | 同 worker（账面） | :2742/:2774/:2905 |
 | validate2 | team.yml:3652 | 包装 :3805 | 同 validate | :3739/:3772/:3660-3661/:3773-3774 |
 | revalidate2 | team.yml:4044 | 包装 :4214 | 同 validate | :4149/:4181/:4052-4053/:4182-4183 |
