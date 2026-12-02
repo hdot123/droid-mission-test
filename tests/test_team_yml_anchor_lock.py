@@ -42,6 +42,85 @@ ANCHOR_SOURCES = (
 EXPLICIT_ANCHOR_RE = re.compile(r"team\.yml:(\d+)")
 BARE_ANCHOR_RE = re.compile(r"`:(\d+)`")
 
+# 区间感知正则（W-19 scrutiny R1 收口）：``team.yml:A-B`` 与 ``:`A-B``` 的
+# 两端都进锁宇宙。round-64 w19 实证缺陷：裸 ``team\.yml:(\d+)`` 只吞起点，
+# 区间尾端游离于锁外——11 处 A>B 倒置区间＋41 处 stale 尾端全绿漏网。
+# 倒置（A>B）与同号（A==B）一律红：区间锚的两端必须同移且保持有序。
+EXPLICIT_RANGE_RE = re.compile(r"team\.yml:(\d+)-(\d+)")
+BARE_RANGE_RE = re.compile(r"`:(\d+)-(\d+)`")
+
+def _range_refs() -> list[tuple[str, int, str, int, int]]:
+    """全树区间锚清单：[(源, 文档行, 'team.yml:A-B' 原文, A, B)]。"""
+    refs: list[tuple[str, int, str, int, int]] = []
+    for src in ANCHOR_SOURCES:
+        path = REPO_ROOT / src
+        assert path.exists(), f"anchor source missing: {src}"
+        text_lines = path.read_text(encoding="utf-8").splitlines()
+        for lineno, line in enumerate(text_lines, 1):
+            for m in EXPLICIT_RANGE_RE.finditer(line):
+                refs.append((src, lineno, m.group(0), int(m.group(1)), int(m.group(2))))
+            for m in BARE_RANGE_RE.finditer(line):
+                # 裸区间仅在同行出现 team.yml 宿主时才计入（无宿主＝引擎仓/
+                # 其他文件的区间锚，如 seat-gates §3.1 引擎表）
+                if re.search(r"team\.yml:\d+", line):
+                    refs.append((src, lineno, m.group(0), int(m.group(1)), int(m.group(2))))
+    return refs
+
+RANGE_REFS = _range_refs()
+
+# 区间 END 内容判据（R2 盲区 2）：只查序与界不够——stale-but-ordered 的
+# END（如 :2282 vs :2288）两端都合法，但 END 行内容已漂移。判据按区间
+# **起点**登记（而非 (a,b) 精确对）：起点引用语义固定，END stale 变异
+# 改变的是终点，按起点查判据才能抓到变异（变异 :2276-2288 -> :2276-2282
+# 必红）。关键词取散文宣称文本，不是从当前行快照自证。
+RANGE_END_CLAIMS: dict[int, tuple[str, ...]] = {
+    # 起点 -> END 行必含关键词（取自引用散文宣称的块内容/端点语义）
+    31: ("pull-requests: write",),                   # permissions: 块尾
+    117: ("x-ci-key",),                              # lead BYOM 区段尾
+    203: ("--prompt-file", "run_droid_session.py"),  # lead 包装调用段尾
+    1407: ("GH_TOKEN:",),                            # validator job 双置空
+    1519: ("GH_TOKEN:",),                            # validator step 双置空
+    2227: ("GH_TOKEN:",),                            # replan 会话零 token
+    2276: ("r2_manifest",),                          # 死因推断段落单步（R2 变异靶）
+    2412: ("run_droid_session.py",),                 # replan 包装调用段尾
+    2429: ("Validate plan v2",),                     # 落单步
+}
+
+def _team_line(n: int, team_lines: list[str] | None = None) -> str:
+    lines = team_lines if team_lines is not None else TEAM_YML.read_text(encoding="utf-8").splitlines()
+    return lines[n - 1] if 1 <= n <= len(lines) else ""
+
+
+def range_end_content_ok(a: int, b: int, team_lines: list[str] | None = None) -> bool:
+    """单区间 END 内容判据：登记了判据的起点，其 END 行须命中宣称关键词。"""
+    claims = RANGE_END_CLAIMS.get(a)
+    if not claims:
+        return True
+    lines = team_lines if team_lines is not None else TEAM_YML.read_text(encoding="utf-8").splitlines()
+    if not (1 <= a <= len(lines) and 1 <= b <= len(lines)):
+        return False
+    return any(k in _team_line(b, lines) for k in claims)
+
+
+def range_content_problems(
+    refs: list[tuple[str, int, str, int, int]] | None = None,
+    team_lines: list[str] | None = None,
+) -> list[str]:
+    """真判定函数：全区间面序/界＋END 内容判据。供负对照变异复演直接调用。"""
+    problems: list[str] = []
+    lines = team_lines if team_lines is not None else TEAM_YML.read_text(encoding="utf-8").splitlines()
+    for src, lineno, tok, a, b in refs if refs is not None else RANGE_REFS:
+        if a > b:
+            problems.append(f"{src}:{lineno} {tok} 倒置（A>B）")
+        if not (1 <= a <= len(lines) and 1 <= b <= len(lines)):
+            problems.append(f"{src}:{lineno} {tok} 越界")
+        elif not range_end_content_ok(a, b, lines):
+            problems.append(
+                f"{src}:{lineno} {tok} END stale: team.yml:{b} 缺判据 "
+                f"{RANGE_END_CLAIMS.get(a)!r}"
+            )
+    return problems
+
 # 历史 by-design 锚（``历史锚``语义标注同行在案；指向 F3 接线前树/设计稿
 # 写作时点，不做 HEAD 内容断言——round-4/5 逐处实读裁定留痕）。
 # 键＝(行号集合的 frozenset 判据, 源文件)，值＝白名单理由。
@@ -127,134 +206,134 @@ ANCHOR_CONTENT: dict[int, tuple[str, ...]] = {
     531: ("WORKER_CI_KEY",),
     534: ("SESSION_NAME: team-worker",),
     568: ("FACTORY_API_KEY",),
-    599: ("worker. The wall budget comes from the caps registry",),
-    605: ("run_droid_session.py",),
-    710: ("else:",),
-    712: ("PY",),
-    720: ("GH_TOKEN",),
-    722: ("RUN_ID",),
-    731: ("git config user.name",),
-    741: ("git reset --soft",),
-    836: ("DROID_EXIT_CODE",),
-    847: ("write_worker_delta.py",),
-    860: ("overwrite: true",),
-    862: ("workers-wall-merge:",),
-    871: ("prep_should_run",),
-    885: ("foreman-worker-delta-",),
-    896: ("merge_worker_deltas.py",),
-    936: ('print("prep_should_run:"',),
-    944: ("foreman-run.json",),
-    947: ("prep:",),
-    1093: ('run(["git", "fetch", "origin"',),
-    1104: ('merge = run(["git", "merge", "--no-ff"',),
-    1226: ("Fail-closed: guard miss",),
-    1234: ("worker_salvage",),
-    1321: ("Upload evidence artifact",),
-    1332: ("GH_TOKEN",),
-    1382: ("wall_sync_job.py",),
-    1393: ("validate:",),
-    1398: ("timeout-minutes: 15",),
-    1401: ('GITHUB_TOKEN: ""',),
-    1466: ("",),
-    1471: ("Write BYOM settings (validator session)",),
-    1474: ("WORKER_CI_KEY",),
-    1501: ("settings check | model:",),
-    1503: ("x-ci-key present:",),
-    1512: ("FACTORY_API_KEY",),
-    1513: ('GITHUB_TOKEN: ""',),
-    1514: ('GH_TOKEN: ""',),
-    1526: ("build_validator_prompt",),
-    1534: ("OVERRIDE_ARGS",),
-    1535: ("fi",),
-    1545: ("run_droid_session.py",),
-    1721: ("foreman-run.json",),
-    1732: ("run_adopt_step.py",),
-    1790: ("revalidate:",),
-    1817: ("Refuse a second revalidate",),
-    1886: ("",),
-    1891: ("Write BYOM settings (validator revalidate session)",),
-    1894: ("WORKER_CI_KEY",),
-    1916: ("x-ci-key",),
-    1927: ("FACTORY_API_KEY",),
-    1949: ("OVERRIDE_ARGS",),
-    2141: ("upload-artifact@v4",),
-    2152: ("replan:",),
-    2154: ("needs: [lead, prep, validate, revalidate]",),
-    2181: ("team-*-issue-",),
-    2187: ("Write BYOM settings (replan session)",),
-    2189: ("WORKER_CI_KEY",),
-    2209: ("baseUrl",),
-    2220: ("FACTORY_API_KEY",),
-    2221: ('GITHUB_TOKEN: ""',),
-    2222: ('GH_TOKEN: ""',),
-    2259: ("attributed",),
-    2270: ("# Round-53 fix",),
-    2276: ("absent branch",),
-    2278: ("branch not present",),
-    2279: ("blocked_by_pid",),
-    2282: ("r2_manifest",),
-    2287: ("branch_present",),
-    2289: ("the round-1 branch for process",),
-    2405: ("replan-prompt.txt",),
-    2406: ("attribution_mode",),
-    2416: ("run_droid_session.py",),
-    2420: ("--exit-out replan-droid-exit.txt",),
-    2423: ("Upload replan droid stream",),
-    2431: ("Validate plan v2 and file the revision",),
-    2434: ("GH_TOKEN",),
-    2649: ("GH_TOKEN",),
-    2708: ("worker2:",),
-    2728: ("Install dev dependencies",),
-    2734: ("Write BYOM settings (worker round 2 session)",),
-    2736: ("WORKER_CI_KEY",),
-    2757: ("x-ci-key",),
-    2768: ("FACTORY_API_KEY",),
-    2801: ("run_droid_session.py",),
-    3017: ("PROCESS_ID",),
-    3060: ("merge_worker_deltas.py",),
-    3077: ("merge_worker_deltas.py",),
+    597: ("worker. The wall budget comes from the caps registry",),
+    2799: ("worker. The wall budget comes from the caps registry",),
+    609: ("run_droid_session.py",),
+    714: ("else:",),
+    716: ("PY",),
+    724: ("GH_TOKEN",),
+    726: ("RUN_ID",),
+    735: ("git config user.name",),
+    747: ("git reset --soft",),
+    842: ("DROID_EXIT_CODE",),
+    853: ("write_worker_delta.py",),
+    866: ("overwrite: true",),
+    868: ("workers-wall-merge:",),
+    877: ("prep_should_run",),
+    891: ("foreman-worker-delta-",),
+    902: ("merge_worker_deltas.py",),
+    942: ('print("prep_should_run:"',),
+    949: ("foreman-run-",),
+    950: ("foreman-run.json",),
+    953: ("prep:",),
+    1099: ('run(["git", "fetch", "origin"',),
+    1110: ('merge = run(["git", "merge", "--no-ff"',),
+    1232: ("Fail-closed: guard miss",),
+    1240: ("worker_salvage",),
+    1327: ("Upload evidence artifact",),
+    1338: ("GH_TOKEN",),
+    1388: ("wall_sync_job.py",),
+    1399: ("validate:",),
+    1404: ("timeout-minutes: 15",),
+    1407: ('GITHUB_TOKEN: ""',),
+    1472: ("",),
+    1477: ("Write BYOM settings (validator session)",),
+    1480: ("WORKER_CI_KEY",),
+    1507: ("settings check | model:",),
+    1509: ("x-ci-key present:",),
+    1518: ("FACTORY_API_KEY",),
+    1519: ('GITHUB_TOKEN: ""',),
+    1520: ('GH_TOKEN: ""',),
+    1532: ("build_validator_prompt",),
+    1540: ("OVERRIDE_ARGS",),
+    1541: ("fi",),
+    1551: ("run_droid_session.py",),
+    1727: ("foreman-run.json",),
+    1738: ("run_adopt_step.py",),
+    1796: ("revalidate:",),
+    1823: ("Refuse a second revalidate",),
+    1892: ("",),
+    1897: ("Write BYOM settings (validator revalidate session)",),
+    1900: ("WORKER_CI_KEY",),
+    1922: ("x-ci-key",),
+    1933: ("FACTORY_API_KEY",),
+    1955: ("OVERRIDE_ARGS",),
+    2147: ("upload-artifact@v4",),
+    2158: ("replan:",),
+    2160: ("needs: [lead, prep, validate, revalidate]",),
+    2187: ("team-*-issue-",),
+    2193: ("Write BYOM settings (replan session)",),
+    2195: ("WORKER_CI_KEY",),
+    2215: ("baseUrl",),
+    2226: ("FACTORY_API_KEY",),
+    2227: ('GITHUB_TOKEN: ""',),
+    2228: ('GH_TOKEN: ""',),
+    2265: ("attributed",),
+    2276: ("# Round-53 fix",),
+    2282: ("absent branch",),
+    2284: ("branch not present",),
+    2285: ("blocked_by_pid",),
+    2288: ("r2_manifest",),
+    2293: ("branch_present",),
+    2295: ("the round-1 branch for process",),
+    2411: ("replan-prompt.txt",),
+    2412: ("attribution_mode",),
+    2422: ("run_droid_session.py",),
+    2426: ("--exit-out replan-droid-exit.txt",),
+    2429: ("Upload replan droid stream",),
+    2437: ("Validate plan v2 and file the revision",),
+    2440: ("GH_TOKEN",),
+    2655: ("GH_TOKEN",),
+    2714: ("worker2:",),
+    2734: ("Install dev dependencies",),
+    2740: ("Write BYOM settings (worker round 2 session)",),
+    2742: ("WORKER_CI_KEY",),
+    2763: ("x-ci-key",),
+    2774: ("FACTORY_API_KEY",),
+    2811: ("run_droid_session.py",),
+    3029: ("PROCESS_ID",),
+    3034: ('cat "$MARKER"',),
+    3094: ("merge_worker_deltas.py",),
     3107: ("Patch ForemanRun (prep2)",),
-    3114: ("prep_should_run",),
-    3129: ("prep2:",),
-    3618: ("Patch ForemanRun (prep2)",),
-    3640: ("validate2:",),
-    3648: ('GITHUB_TOKEN: ""',),
-    3649: ('GH_TOKEN: ""',),
-    3702: ("Write BYOM settings (validator round 2 session)",),
-    3724: ("Write BYOM settings (validator round 2 session)",),
-    3727: ("WORKER_CI_KEY",),
-    3738: ("x-ci-key",),
-    3760: ("FACTORY_API_KEY",),
-    3761: ('GITHUB_TOKEN: ""',),
-    3762: ('GH_TOKEN: ""',),
-    3771: ("run_droid_session.py",),
-    3948: ("failed_processes",),
-    3970: ("run_adopt_step.py",),
-    4032: ("revalidate2:",),
-    4040: ('GITHUB_TOKEN: ""',),
-    4041: ('GH_TOKEN: ""',),
-    4113: ("Write BYOM settings (validator revalidate round 2 session)",),
-    4135: ("Write BYOM settings (validator revalidate round 2 session)",),
-    4137: ("WORKER_CI_KEY",),
-    4147: ("x-ci-key",),
-    4169: ("FACTORY_API_KEY",),
-    4170: ('GITHUB_TOKEN: ""',),
-    4171: ('GH_TOKEN: ""',),
-    4180: ("run_droid_session.py",),
-    4338: ("failed_processes",),
-    4360: ("run_adopt_step.py",),
-    4396: ("",),
-    4411: ("assemble:",),
-    4418: ("timeout-minutes: 10",),
-    4420: ("Checkout",),
-    4423: ("",),
-    4442: ("pick_verdict_from_wall.py",),
-    4453: ("PROJECTS_STATE_PAT",),
-    4463: ("project_state_write.py",),
-    4529: ("gh pr create rc:",),
-    4621: ("板面权威",),
-    4626: ("post_comment_hard.py",),
-    4658: ("assemble_chain_facts.py",),
+    3126: ("prep_should_run",),
+    3141: ("prep2:",),
+    3630: ("Patch ForemanRun (prep2)",),
+    3652: ("validate2:",),
+    3660: ('GITHUB_TOKEN: ""',),
+    3661: ('GH_TOKEN: ""',),
+    3736: ("Write BYOM settings (validator round 2 session)",),
+    3739: ("WORKER_CI_KEY",),
+    3752: ("x-ci-key",),
+    3772: ("FACTORY_API_KEY",),
+    3773: ('GITHUB_TOKEN: ""',),
+    3774: ('GH_TOKEN: ""',),
+    3783: ("run_droid_session.py",),
+    3960: ("failed_processes",),
+    3982: ("run_adopt_step.py",),
+    4044: ("revalidate2:",),
+    4052: ('GITHUB_TOKEN: ""',),
+    4053: ('GH_TOKEN: ""',),
+    4147: ("Write BYOM settings (validator revalidate round 2 session)",),
+    4149: ("WORKER_CI_KEY",),
+    4159: ("x-ci-key",),
+    4181: ("FACTORY_API_KEY",),
+    4182: ('GITHUB_TOKEN: ""',),
+    4183: ('GH_TOKEN: ""',),
+    4192: ("run_droid_session.py",),
+    4350: ("failed_processes",),
+    4372: ("run_adopt_step.py",),
+    22: ("",),
+    4423: ("assemble:",),
+    4430: ("timeout-minutes: 10",),
+    4435: ("Checkout",),
+    4435: ("",),
+    4454: ("pick_verdict_from_wall.py",),
+    4465: ("PROJECTS_STATE_PAT",),
+    4475: ("project_state_write.py",),
+    4541: ("gh pr create rc:",),
+    4633: ("板面权威",),
+    4638: ("post_comment_hard.py",),
+    4670: ("assemble_chain_facts.py",),
 }
 
 # 主要判据缺失行＝空白/续行锚；其余行号经上表逐条实读填判据（2026-11-29）。
@@ -297,6 +376,80 @@ def _all_refs() -> list[tuple[str, int, int]]:
 
 ANCHOR_REFS = _all_refs()
 
+
+class TestTeamYmlRangeLock:
+    """区间锚锁（W-19 scrutiny R1 收口）：team.yml:A-B 两端都进锁。
+
+    round-64 w19 实证：区间重指只移了起点——11 处 A>B 倒置＋41 处 stale
+    尾端，而裸 ``team\\.yml:(\\d+)`` 正则只吞起点、923/923 全绿（green here
+    is not evidence）。本族三面：
+    - 有序性：任何区间锚 A>B 倒置必红（负对照样本注入即红）；
+    - 存在性：区间两端行号必须落在 team.yml 行数内且区间面非空；
+    - 锁强度自证：注入倒置/越界变异必须可判红（判定面复演）。
+    """
+
+    def test_range_universe_nonempty(self):
+        assert len(RANGE_REFS) >= 20, (
+            f"区间锚清单面塌缩（{len(RANGE_REFS)} 条）——源文件或区间正则漂移"
+        )
+
+    def test_ranges_ordered_and_in_bounds(self, team_lines: list[str]):
+        for src, lineno, tok, a, b in RANGE_REFS:
+            assert a <= b, (
+                f"{src}:{lineno} 区间锚 {tok} 倒置（A>B）——区间两端必须同移保持"
+                f"有序（w19 scrutiny R1 实证形态：起点移、尾端 stale）"
+            )
+            assert 1 <= a <= len(team_lines) and 1 <= b <= len(team_lines), (
+                f"{src}:{lineno} 区间锚 {tok} 越界（team.yml 共 {len(team_lines)} 行）"
+            )
+
+    def test_inverted_range_negative_control_is_red(self):
+        """真实负对照：对 RANGE_REFS **副本**做 stale-END 变异，真判定函数必红。
+
+        R2 实证：旧的两个负对照硬编码 (1407<=1402)/(99999>total) 恒真，
+        在好/坏两树都过＝装饰。本测试把 :2276-2288 的 END 变异成 R2
+        stale 值 :2270-2282（序与界仍合法），调用真判定函数 range_content_problems
+        直接判红——判据来自散文宣称，不是从当前行快照自证。
+        """
+        import copy as _copy
+
+        mutated = _copy.deepcopy(RANGE_REFS)
+        target = next(
+            (i for i, r in enumerate(mutated)
+             if r[0].endswith("设计稿-v3.md") and r[1] == 428 and (r[3], r[4]) == (2276, 2288)),
+            None,
+        )
+        assert target is not None, "变异基线：设计稿:428 :2276-2288 不在 RANGE_REFS 面"
+        src, lineno, _tok, a, _b = mutated[target]
+        mutated[target] = (src, lineno, ":2270-2282", a, 2282)
+        problems = range_content_problems(mutated)
+        assert any("2282" in p for p in problems), (
+            f"stale-END 变异必须被真检测器判红，实际 problems={problems[:5]}"
+        )
+        # 正对照：未变异树零 problems（判定面本身正常）。
+        assert not range_content_problems(), (
+            f"未变异树存在真实违例：{range_content_problems()[:5]}"
+        )
+
+    def test_out_of_bounds_negative_control_is_red(self):
+        """负对照：越界端点真实判定——变异 RANGE_REFS 副本的 END 为越界号，
+        真判定函数 range_content_problems 必判红（取代旧恒真式）。"""
+        import copy as _copy
+
+        total = len(TEAM_YML.read_text(encoding="utf-8").splitlines())
+        mutated = _copy.deepcopy(RANGE_REFS)
+        first = mutated[0]
+        s, dl, tok, a, _ = first
+        mutated[0] = (s, dl, tok, a, total + 1000)
+        problems = range_content_problems(mutated)
+        assert any("越界" in p for p in problems), (
+            f"越界变异必须被真检测器判红，实际 problems={problems[:5]}"
+        )
+
+    def test_range_endpoints_resolve_content(self, team_lines: list[str]):
+        """区间端点：界内＋登记区间的 END 内容判据（替代旧 bounds-only 冗余测试）。"""
+        problems = range_content_problems(team_lines=team_lines)
+        assert not problems, f"区间端点 stale/越界/内容漂移：{problems[:10]}"
 
 class TestTeamYmlAnchorLock:
     """逐锚解析锁：全树 team.yml:N 引用对 HEAD 逐条断言。"""
@@ -473,8 +626,8 @@ class TestAnchorCriteriaQuality:
                 f"validator wrapper claim {needles!r} — the wrong-anchor scenario "
                 "is no longer reproducible; repoint this test"
             )
-        # 对照正位：:1545 窗口必须命中宣称（判定面本身工作正常）。
-        ok_window = lines[1544:1548]
+        # 对照正位：:1551 窗口必须命中宣称（判定面本身工作正常）。
+        ok_window = lines[1550:1554]
         assert any("run_droid_session.py" in ln for ln in ok_window), (
-            "control: the true anchor :1545 must resolve its claim"
+            "control: the true anchor :1551 must resolve its claim"
         )

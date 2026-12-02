@@ -33,6 +33,11 @@ from typing import Any
 # 生成物 schema 版本（一次定死；演进走同批改锁——parse 与 build 共用本常量）。
 SESSION_CONFIG_VERSION = "worker-session-config.v1"
 SESSION_CONFIG_NAME = "session-config.json"
+# 写位沙盒注入面（W-19 根治）：session-config.json 落位目录由环境注入——
+# CI worker/worker2 步注入 $RUNNER_TEMP 派生沙盒目录；未注入回退 cwd（存量
+# 调用面兼容形态）。真树根恒零生成物（canary 对 REPO_ROOT/session-config.json
+# 断不存在——落位入沙盒后该断言语义恒真，不再靠事后清理维持）。
+SESSION_DIR_ENV = "FOREMAN_SESSION_DIR"
 # 门清单登记正本缺省位（FOREMAN_WORKER_CAPS 可指探针树/换入树）。
 DEFAULT_CAPS = "docs/specs/foreman-caps.v1.toml"
 
@@ -198,6 +203,20 @@ def parse_session_config(text: str) -> dict[str, Any]:
     return config
 
 
+def session_config_dir() -> Path:
+    """生成物落位目录：FOREMAN_SESSION_DIR 注入目录优先，未注入回退 cwd。
+
+    注入面（W-19）：目录缺席则创建（沙盒目录是包装器自身的合法写位）；
+    回退面（存量 tmp_path 形态测试/旁路调用）保持 cwd 落点语义不变。
+    """
+    injected = os.environ.get(SESSION_DIR_ENV, "").strip()
+    if injected:
+        sandbox = Path(injected)
+        sandbox.mkdir(parents=True, exist_ok=True)
+        return sandbox.resolve()
+    return Path.cwd()
+
+
 def worker_preflight(caps_path: Path, role: str, prompt_file: Path) -> dict[str, Any]:
     """拒启门：门清单读＋配置生成＋落 session-config.json＋复演校验。
 
@@ -218,9 +237,11 @@ def worker_preflight(caps_path: Path, role: str, prompt_file: Path) -> dict[str,
         config = parse_session_config(text)  # 生成物必须能被同一校验读回
     except ValueError as exc:
         raise WorkerRefuseLaunch(f"generated session config failed validation: {exc}") from None
-    # 显式解析的绝对路径：裸相对路径按进程 cwd 落点漂移（会话 cwd≠repo 根
-    # 时生成物丢位，真树污染面——B3 复现的根因），此处定死与调用方无谓 cwd。
-    config_path = Path(SESSION_CONFIG_NAME).resolve()
+    # 显式解析的绝对路径：落位目录由 session_config_dir() 单源解析（沙盒
+    # 注入目录优先，未注入回退 cwd），裸相对路径按进程 cwd 落点漂移的形态
+    # 在注入面消除（CI worker 步 cwd=checkout 根，落点=RUNNER_TEMP 沙盒，
+    # 真树零生成物——W-19 根治面）。
+    config_path = session_config_dir() / SESSION_CONFIG_NAME
     config_path.write_text(text, encoding="utf-8")
     config["session_config_path"] = str(config_path)
     return config
@@ -271,6 +292,11 @@ def detect_out_of_scope_writes(
     """
     globs = _registered_globs(write_face)
     excluded_resolved = {p.resolve() for p in (excluded or [])}
+    # 包装器自身产物豁免（与写入点 session_config_dir 同源，两处一致）：
+    # 生成物落位目录（沙盒注入面/回退 cwd）下的 session-config.json 在案
+    # 即放行——扫描只覆盖工作区，注入面下该文件不在工作区，此豁免兜住
+    # 回退 cwd 形态与调用方显式传入面。
+    excluded_resolved.add((session_config_dir() / SESSION_CONFIG_NAME).resolve())
     card_paths = set(_card_allowed_paths())
     flagged: list[str] = []
     for path in sorted(workspace.rglob("*")):
@@ -288,7 +314,7 @@ def detect_out_of_scope_writes(
             continue
         if any(part in _SCAN_EXCLUDED_PARTS for part in path.parts):
             continue
-        if rel == SESSION_CONFIG_NAME:
+        if rel == SESSION_CONFIG_NAME:  # 回退 cwd 形态的相对名豁免（与上同名绝对面双兜）
             continue
         if any(fnmatch.fnmatch(rel, g) for g in globs) or rel in card_paths:
             continue

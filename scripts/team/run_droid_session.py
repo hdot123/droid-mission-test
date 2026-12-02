@@ -351,8 +351,13 @@ def run_session(
             worker_config["write_face"],
             Path.cwd(),
             t0=worker_t0,
+            # 包装器自身产物（session-config.json）按真实落点豁免：
+            # session_config_path 是 preflight 返回的真实落点（沙盒注入面
+            # 下不在 cwd 工作区，回退面下在），相对名面由扫描器内部豁免
+            # 行兜住——两处（这里与 run_worker_session 豁免行）一致由同一
+            # 落点单源承载。
             excluded=[stream_out, exit_out, prompt_file,
-                      Path(run_worker_session.SESSION_CONFIG_NAME)],
+                      Path(worker_config["session_config_path"])],
         )
         for rel in flagged:
             print(f"worker-session verdict: {run_worker_session.RULE_OUT_OF_SCOPE_WRITE}: "

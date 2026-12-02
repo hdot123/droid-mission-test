@@ -469,7 +469,7 @@ class TestTeamYmlWiring:
         text = TEAM_YML.read_text(encoding="utf-8")
         for step in ("Worker executes exactly one process card",
                      "Worker executes exactly one process card (round 2)"):
-            m = re.search(r"- name: " + re.escape(step) + r"\n(.*?)(?=\n      - name:)", text, re.S)
+            m = re.search(r"- name: " + re.escape(step) + r"\n(.*?)(?=\n      - name:)", text, flags=re.DOTALL)
             assert m, f"session step missing: {step}"
             chunk = m.group(1)
             assert "run_droid_session.py" in chunk, f"{step} must go through the wrapper entry"
@@ -482,7 +482,7 @@ class TestTeamYmlWiring:
     def test_no_bare_900s_session_step_in_team_yml(self) -> None:
         """grep '900s' 会话步零命中（feature 验收面）：裸跑字面量废止。"""
         text = TEAM_YML.read_text(encoding="utf-8")
-        for m in re.finditer(r"^.*900s.*$", text, re.M):
+        for m in re.finditer(r"^.*900s.*$", text, flags=re.MULTILINE):
             line = m.group(0)
             assert "droid exec" not in line, f"bare 900s droid exec survived: {line.strip()}"
 
@@ -501,7 +501,7 @@ class TestTeamYmlWiring:
         text = TEAM_YML.read_text(encoding="utf-8")
         chunk = re.search(
             r"(- name: Worker executes exactly one process card\n)(.*?)(?=\n      - name:)",
-            text, re.S,
+            text, flags=re.DOTALL,
         )
         assert chunk, "worker session step chunk not found"
         bare_chunk = chunk.group(2).replace(
@@ -605,6 +605,151 @@ class TestSessionConfigGeneration:
         )
         assert code == 2
         assert not (tmp_path / "session-config.json").exists()
+
+
+# ---------------------------------------------------------------------------
+# W-19 写位沙盒化（FOREMAN_SESSION_DIR 注入面）——执行面复演
+# ---------------------------------------------------------------------------
+
+
+class TestSessionDirSandbox:
+    """写位沙盒面（W-19 根治）：session-config.json 落位随注入目录走。
+
+    死因面（60 轮 A 单 run 46281327537）：包装器把生成物落到进程 cwd——
+    CI worker 步 cwd=checkout 根，真树根出现 session-config.json 残渣，
+    必死 canary（test_wall_v3_must_die 对 REPO_ROOT 断不存在）误杀合法会话。
+    根治＝FOREMAN_SESSION_DIR 注入目录优先（CI team.yml worker/worker2 步
+    注 $RUNNER_TEMP 派生沙盒），未注入回退 cwd（存量 tmp_path 形态零改动）。
+
+    本族是执行面复演（step-shell 形态）：真 cwd＝repo 根＋真环境变量注入，
+    走 preflight 生产入口——不是 pytest 调用面（chdir tmp）替身。负对照
+    证明注入面是载荷的（不注入时 cwd 落点复活＝根治失效即红）。
+    """
+
+    def test_injected_dir_receives_config_real_cwd_is_repo_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """CI 形态复演：真 cwd=repo 根＋注入沙盒目录 → repo 根零落盘、
+        生成物落沙盒、config 带出真实落点。"""
+        sandbox = tmp_path / "foreman-session-worker"
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        monkeypatch.setenv("FOREMAN_SESSION_DIR", str(sandbox))
+        # 真 cwd=repo 根（60 轮死因形态）——不 chdir tmp，preflight 直接
+        # 在真实树 cwd 上执行；任何 cwd 落点回归＝真树污染即红。
+        monkeypatch.chdir(REPO_ROOT)
+        config = run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
+        landing = Path(config["session_config_path"])
+        assert landing == sandbox.resolve() / "session-config.json", (
+            "config path must reflect the injected sandbox landing spot"
+        )
+        assert landing.is_file(), "session config must persist in the sandbox dir"
+        assert json.loads(landing.read_text(encoding="utf-8"))["role"] == "worker"
+        # 执行面核心断言：真树根零生成物（canary 语义恒真的直接证据）。
+        assert not (REPO_ROOT / "session-config.json").exists(), (
+            "sandbox injection must keep the repo root clean (W-19 rerun face)"
+        )
+        run_worker_session.parse_session_config(
+            landing.read_text(encoding="utf-8")
+        )  # 沙盒生成物能被同一校验读回
+
+    def test_canary_semantics_hold_under_injection(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """canary 独立复演（VAL-W19-003）：注入形态跑完 preflight 后，
+        test_wall_v3_must_die 的真树断言按其原文独立跑绿（语义变真）。
+        """
+        import test_wall_v3_must_die
+
+        sandbox = tmp_path / "sbx"
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        monkeypatch.setenv("FOREMAN_SESSION_DIR", str(sandbox))
+        monkeypatch.chdir(REPO_ROOT)
+        run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
+        # canary 原文断言（:362-364 原样语义，不改族内文本）：
+        assert not (test_wall_v3_must_die.REPO_ROOT / "session-config.json").exists(), (
+            "family must never write wrapper artifacts into the real tree"
+        )
+
+    def test_no_injection_falls_back_to_cwd(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """回退面（兼容面锁定）：未注入 → cwd 落点（存量 tmp_path 形态
+        零改动照常绿）；负对照同时证明注入面是载荷的。"""
+        monkeypatch.delenv("FOREMAN_SESSION_DIR", raising=False)
+        monkeypatch.chdir(tmp_path)
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        config = run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
+        assert Path(config["session_config_path"]) == (tmp_path / "session-config.json").resolve()
+        assert (tmp_path / "session-config.json").is_file()
+        assert not (REPO_ROOT / "session-config.json").exists()
+
+    def test_injected_dir_is_created_when_missing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """注入目录缺席则创建（RUNNER_TEMP 派生路径首次落位的 CI 形态）。"""
+        sandbox = tmp_path / "nested" / "foreman-session"
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        monkeypatch.setenv("FOREMAN_SESSION_DIR", str(sandbox))
+        monkeypatch.chdir(REPO_ROOT)
+        config = run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
+        assert Path(config["session_config_path"]).is_file()
+        assert not (REPO_ROOT / "session-config.json").exists()
+
+    def test_scanner_exemption_tracks_real_landing_spot(
+        self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """豁免两处一致（W-19 锁面）：工作区外的沙盒落点零误判；回退 cwd
+        形态下工作区内的相对名豁免兜住；调用方显式传入面（run_droid_session
+        excluded 参数形态）真实落点路径豁免命中。"""
+        workspace = tmp_path / "ws"
+        workspace.mkdir()
+        sandbox = tmp_path / "sbx"  # 工作区外（CI 形态：RUNNER_TEMP ≠ checkout）
+        monkeypatch.setenv("FOREMAN_SESSION_DIR", str(sandbox))
+        monkeypatch.chdir(REPO_ROOT)
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        config = run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
+        landing = Path(config["session_config_path"])
+        monkeypatch.delenv("FOREMAN_SESSION_DIR", raising=False)
+        monkeypatch.chdir(workspace)
+        face = run_worker_session._write_face(caps["seat"]["worker"], "worker")
+        # 相对名面（run_worker_session 豁免行）：回退 cwd 形态下工作区内
+        # 的 session-config.json 零判红（同窗越界写正对照仍点名——豁免
+        # 不是全绿开关）。
+        t0 = time.time()
+        time.sleep(0.02)
+        (workspace / "session-config.json").write_text("{}", encoding="utf-8")
+        (workspace / "outside.py").write_text("x", encoding="utf-8")
+        flagged = run_worker_session.detect_out_of_scope_writes(face, workspace, t0=t0)
+        assert flagged == ["outside.py"], flagged
+        # 显式传入面（run_droid_session excluded 参数）：真实落点路径豁免
+        # 命中，session-config 相对名也随落位单源豁免——工作区里只剩越界
+        # 写正对照点名（豁免不是全绿开关）。
+        flagged2 = run_worker_session.detect_out_of_scope_writes(
+            face, workspace, t0=t0, excluded=[landing]
+        )
+        assert flagged2 == ["outside.py"], flagged2
+
+    def test_team_yml_worker_steps_inject_sandbox_dir(self) -> None:
+        """CI 接线锁（VAL-W19-002）：worker/worker2 会话步注入 $RUNNER_TEMP
+        派生沙盒目录；线体漂移（注入行被拆）即红。"""
+        text = TEAM_YML.read_text(encoding="utf-8")
+        for step in ("Worker executes exactly one process card",
+                     "Worker executes exactly one process card (round 2)"):
+            m = re.search(r"- name: " + re.escape(step) + r"\n(.*?)(?=\n      - name:)", text, flags=re.DOTALL)
+            assert m, f"session step missing: {step}"
+            chunk = m.group(1)
+            assert 'FOREMAN_SESSION_DIR="$RUNNER_TEMP/' in chunk, (
+                f"{step} must inject the RUNNER_TEMP-derived sandbox dir"
+            )
+            invocation = chunk.index("FOREMAN_RUN_PATCH=1")
+            assert chunk.index('FOREMAN_SESSION_DIR="$RUNNER_TEMP/') < invocation, (
+                f"{step}: sandbox env must be set ahead of the wrapper invocation"
+            )
 
 
 def _load_caps() -> dict[str, Any]:

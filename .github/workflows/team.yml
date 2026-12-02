@@ -592,16 +592,20 @@ jobs:
           )
           open("worker-prompt.txt", "w").write(prompt)
           PY
-          # F1: capture the session's own exit code (GNU timeout exit 124 =
-          # 900s wall kill) for the delta step, then re-exit with it so the
-          # job-level conclusion keeps failing on a killed session.
-          # F3 worker-seat wrapper: one entry — run_droid_session.py --role
-          # worker. The wall budget comes from the caps registry
+          # F1 (GNU timeout exit 124 = 900s wall kill is captured for the
+          # delta step, then re-exited) + F3 worker-seat wrapper: one entry —
+          # run_droid_session.py --role worker. The wall budget comes from the caps registry
           # (foreman-caps.v1.toml [seat.worker.budgets]) — never a workflow
-          # literal; the worker caps face in run_worker_session.py generates
-          # session config (tool allowlist, write face, token scope) and
-          # refuses to launch on any missing key (fail-loud, exit 2).
+          # literal; the worker caps face in run_worker_session.py
+          # generates session config (tool allowlist, write face, token
+          # scope) and refuses to launch on any missing key (fail-loud,
+          # exit 2).
+          # W-19 sandbox write face: the session config lands in a
+          # $RUNNER_TEMP-derived sandbox dir (FOREMAN_SESSION_DIR injection),
+          # never in the checkout root — the real tree stays clean for the
+          # session-config.json canary.
           set +e
+          FOREMAN_SESSION_DIR="$RUNNER_TEMP/foreman-session-worker" \
           FOREMAN_RUN_PATCH=1 PYTHONPATH=scripts/team python3 scripts/team/run_droid_session.py \
             --wall foreman-run.json --role worker \
             --prompt-file worker-prompt.txt \
@@ -734,10 +738,12 @@ jobs:
             echo "BASE_SHA not recorded; refusing to commit"
             exit 1
           fi
-          # The worker session is told not to commit, but a prompt is not a
-          # mechanism: squash any commits it made past the recorded base
-          # back into the worktree, then verify the whole changed-file set
-          # against the card before anything is staged (F-1).
+          # A prompt is not a mechanism: squash any commits the session made
+          # past the recorded base back into the worktree, then verify the
+          # whole changed-file set against the card before staging (F-1).
+          # (W-19: session-config.json now lands in the FOREMAN_SESSION_DIR
+          # sandbox under $RUNNER_TEMP, outside this worktree — the scratch
+          # entry stays as defense-in-depth for a fallback-cwd write.)
           git reset --soft "$BASE_SHA"
           python3 - <<'PY'
           import json, os, subprocess, sys
@@ -2788,16 +2794,20 @@ jobs:
           )
           open("worker-prompt.txt", "w").write(prompt)
           PY
-          # F1: capture the session's own exit code (GNU timeout exit 124 =
-          # 900s wall kill) for the delta step, then re-exit with it so the
-          # job-level conclusion keeps failing on a killed session.
-          # F3 worker-seat wrapper: one entry — run_droid_session.py --role
-          # worker. The wall budget comes from the caps registry
+          # F1 (GNU timeout exit 124 = 900s wall kill is captured for the
+          # delta step, then re-exited) + F3 worker-seat wrapper: one entry —
+          # run_droid_session.py --role worker. The wall budget comes from the caps registry
           # (foreman-caps.v1.toml [seat.worker.budgets]) — never a workflow
-          # literal; the worker caps face in run_worker_session.py generates
-          # session config (tool allowlist, write face, token scope) and
-          # refuses to launch on any missing key (fail-loud, exit 2).
+          # literal; the worker caps face in run_worker_session.py
+          # generates session config (tool allowlist, write face, token
+          # scope) and refuses to launch on any missing key (fail-loud,
+          # exit 2).
+          # W-19 sandbox write face: the session config lands in a
+          # $RUNNER_TEMP-derived sandbox dir (FOREMAN_SESSION_DIR injection),
+          # never in the checkout root — the real tree stays clean for the
+          # session-config.json canary.
           set +e
+          FOREMAN_SESSION_DIR="$RUNNER_TEMP/foreman-session-worker" \
           FOREMAN_RUN_PATCH=1 PYTHONPATH=scripts/team python3 scripts/team/run_droid_session.py \
             --wall foreman-run.json --role worker \
             --prompt-file worker-prompt.txt \
@@ -2930,10 +2940,12 @@ jobs:
             echo "BASE_SHA not recorded; refusing to commit"
             exit 1
           fi
-          # The worker session is told not to commit, but a prompt is not a
-          # mechanism: squash any commits it made past the recorded base
-          # back into the worktree, then verify the whole changed-file set
-          # against the card before anything is staged (F-1).
+          # A prompt is not a mechanism: squash any commits the session made
+          # past the recorded base back into the worktree, then verify the
+          # whole changed-file set against the card before staging (F-1).
+          # (W-19: session-config.json now lands in the FOREMAN_SESSION_DIR
+          # sandbox under $RUNNER_TEMP, outside this worktree — the scratch
+          # entry stays as defense-in-depth for a fallback-cwd write.)
           git reset --soft "$BASE_SHA"
           python3 - <<'PY'
           import json, os, subprocess, sys

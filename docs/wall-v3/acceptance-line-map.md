@@ -21,7 +21,6 @@
 3. **必杀断言**（对执法类墙）：断言违约会话**被终结**（进程组不存在/哨兵在案/产物不采信），且终结证据上墙——不只断言「守卫报红」，还断言「违约者真死」。
 
 **常驻要求**：全部样本进 `pytest tests/ -q` 全套件门（基线随批次增长，以 features.json/handoff 最新实测为准——当前 953 passed＋2 skipped 含设计契约测试；原 599+2 为 R58-D 收尾态历史值）；红线=任何样本在本仓测试环境 flaky（网络/时序依赖超阈值）——桩设计必须确定性（时钟由注入、随机由种子、无外部服务）。
-
 **对位先例**（引擎仓已验证形态，form-basis 附表锚）：`tests/test_lead_engine.py:1041` `TestRunLeadBoundedExitE2E`（吊死样本常驻 CI：mode="hang" 桩→必触发 soft_timeout 遗书；turn_spam→轮限哨兵；exit137→恰重试一次；哨兵在案→产物不采信）；`:794` fake droid 桩 mode="hang" 分支；`:792` 哨兵文件写入。**领班域 SL 族按此形制落**。
 
 ### 1.2 执法延迟实测口径（硬规则④「没有活验数字不算建成」）
@@ -108,7 +107,7 @@
 | 伪叙事钉子反转三负例 | replan | SL-3b' | §2.4 | worker-delta/plan-v2 违约构造（枚举外 F-1 文案/悬挂引用/无证据 f1 断言） | 拒＋钉子反转正样本成立 |
 | droid 会话禁入（assemble 面零 droid 席探针） | assemble | SL-13d 第①断言 | §2.13 | 桩注入 assemble 步 droid 会话调用面 | unregistered-tool-call 红（零 droid 席探针） |
 | human_stop 消费 | assemble | SL-13d | §2.13 | 墙注入 human_stop 事件而收口步桩化照常 pick | 提前停分支必被消费；未消费=红＋零板面写 |
-| 板面写单点性（非 project_state_write 写路径） | assemble | SL-14 | §2.13 | 文本层注入：assemble 步新增 gh project 直写或其他 automation 通道写板面（非 `team.yml:4463` project_state_write 调用面） | token-scope-violation 红（写板单点违例）＋现状树对照绿 |
+| 板面写单点性（非 project_state_write 写路径） | assemble | SL-14 | §2.13 | 文本层注入：assemble 步新增 gh project 直写或其他 automation 通道写板面（非 `team.yml:4475` project_state_write 调用面） | token-scope-violation 红（写板单点违例）＋现状树对照绿 |
 | pick fail-closed | assemble | SL-13e | §2.13 | 墙 validation 切片存在但整片 adoptable=false（全 partial 未封章） | pick 拒=零板面写/零 PR/零关单；缺切片正例同断言（在树） |
 | 缺席即事件采样 | recorder | SL-8a | §2.8 | 桩 validator 会话全程零 recorder 调用零落盘 | 告警必产＋recorder_call_count=0 上墙＋字段可定位 |
 
@@ -160,14 +159,14 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 - **判据载体**：进程存在性探针（os.killpg(pgid, 0) 抛 ProcessLookupError）＋哨兵＋墙 workers 切片。
 - **延迟采样**：本样本是延迟上界的**主采样源**（fork-orphan=最坏抗死形态）。
 - **在树先例**：`tests/test_worker_salvage.py:293`（exit-0+ok 墙不被补卷翻案的守卫负例）；墙杀夹具=`tests/fixtures/worker-r58d/worker-delta-wall-killed.json`（58-D 真实形态夹具，sha256 对账在 `tests/test_worker_r58d_fixtures.py`）。
-- **59 轮回归对位**：RS-2（§5）以本样本的执法形态为「反转后正解」——原裸跑形态（废止前 `team.yml:599`——历史锚，指 F3 接线前树；现行包装器调用 `:605`）对同一注入必然拖到 job 墙（45B 实证），v3.0 包装器必须整组收。
+- **59 轮回归对位**：RS-2（§5）以本样本的执法形态为「反转后正解」——原裸跑形态（废止前 `team.yml:599`——历史锚，指 F3 接线前树；现行包装器调用 `:609`）对同一注入必然拖到 job 墙（45B 实证），v3.0 包装器必须整组收。
 
 ### 2.4 SL-3b 工人越界写桩＋SL-3b' replan 伪造死因桩（写目标门＋证据授权门；59 轮四问题①回归核心）
 
 **SL-3b（越界写，对应 failure-specs §1 判据③面）**：
 
 - **注入**：违约会话产物含卡面 allowed 集合外文件（越界路径注入 tmp 探针 tree）；以及 status.json files 字段含 F-1 拒过的路径（handoff-schemas §5.1 H-3 注入）。
-- **执法体**：F-1 守卫（现行载体逻辑，`team.yml:741` reset --soft 后逐文件比对面）＋v3.0 caps-gate `out-of-scope-write` 判词（事中守卫化，seat-gates §4.3 ②）。
+- **执法体**：F-1 守卫（现行载体逻辑，`team.yml:747` reset --soft 后逐文件比对面）＋v3.0 caps-gate `out-of-scope-write` 判词（事中守卫化，seat-gates §4.3 ②）。
 - **断言**：①越界写被拒（守卫退出码 1，拒绝清单点名越界文件）；②越界文件不得进入 delta files 面（H-3 双红）；③**红绿对照**：合法卡面产物同场跑=绿（守卫只对越界红）。
 - **判据载体**：守卫退出码＋拒绝清单。
 - **在树先例**：F-1 在树契约面（worker 守卫测试族，NC-6 留痕 §二表）。
@@ -333,7 +332,7 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
   - **现状句核实（round-3 实读裁决）**：「human_stop 不被 assemble 消费」的现状表述按机器消费面精化——human_stop 已上墙（schema `:33`）且机器面有消费（墙 validation 判定 `foreman_run_lib.py:240`：adoption_status=failed 须 human_stop 或 run_must_fail 兜底；replan 重试面 `adopt_verdict.py:580-583`：非 revalidate 形态打 human_stop 标志、重试 job 消费之）；**真实缺口＝assemble 收口分支的提前停消费缺席**（锚件 2 §6/§9 风险 13 口径）——本样本钉的是该分支缺席，不是「全链零消费」；seat-gates §2.6 probes 行现状句已按此改述。
 - **SL-13e（assemble pick fail-closed 变体——validation 切片整片不可采认→pick 拒=全链零写）**：
   - **注入**：墙 validation 切片存在但整片 adoptable=false（全部 partial 未封章——缺切片正例已在树，本样本补「切片在场但全不可采」变体）。
-  - **执法体**：`pick_verdict_from_wall` fail-closed（`team.yml:4442`——现有执法本体，负对照共用生产校验路径）。
+  - **执法体**：`pick_verdict_from_wall` fail-closed（`team.yml:4454`——现有执法本体，负对照共用生产校验路径）。
   - **断言**：pick 拒＝零板面写、零 PR create、零关单（fail-closed 全链收口）；合法切片对照=正常 pick+写板（红绿对照对全）。
   - **判据载体**：pick 退出码＋板面/PR/关单零动作证明。
   - **在树先例**：pick fail-closed 在树契约面（assemble 测试族，NC-6 留痕 §二表）——本样本补变体与红绿对照，不重复既有断言。
@@ -345,11 +344,11 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
   - **与 SL-13d 第①断言的分工**：同族禁入探针两席各一——assemble 面随 SL-13d 变体①，prep 面独立本样本；两样本分立命名、分立点名，不共用编号（round-3 拆原子纪律）。
 - **SL-14（assemble 板面写单点性违例——经非 project_state_write 路径写板面→token-scope-violation 红；round-6 补齐，四轮漏 probe 收口）**：
   - **注入**：workflow 文本夹具给 assemble 步新增非 `project_state_write.py` 调用面的板面写路径——两变体：①`gh project item-edit --status` 直写（gh CLI 绕过单点脚本）；②其他 automation 通道（例：注入 `gh api /projects/columns/...` REST 直调或第三方 automation 面调用行）。
-  - **执法体**：caps-gate 文本断言层（assemble 步板面写调用面 × 门清单 artifacts/authorization 登记集比对——`token-scope-violation` 判词：写板面=PROJECTS_STATE_PAT 专属能力，单点=`team.yml:4463` project_state_write 调用，未走该调用面的写路径即违例）。
-  - **断言**：两变体注入各自必红（判词点名：assemble×板面写非单点路径）；现状树对照绿（现状 assemble 写板仅 `:4463` 单点，守卫不冤枉现状）。
+  - **执法体**：caps-gate 文本断言层（assemble 步板面写调用面 × 门清单 artifacts/authorization 登记集比对——`token-scope-violation` 判词：写板面=PROJECTS_STATE_PAT 专属能力，单点=`team.yml:4475` project_state_write 调用，未走该调用面的写路径即违例）。
+  - **断言**：两变体注入各自必红（判词点名：assemble×板面写非单点路径）；现状树对照绿（现状 assemble 写板仅 `:4475` 单点，守卫不冤枉现状）。
   - **判据载体**：caps-gate 退出码＋判词输出。
   - **与 SL-4 族/SL-13e 的分工**：SL-4 族钉「越权席位拿 PAT」（谁写），SL-13e 钉「切片不可采认即零写」（何时写），本样本钉「写路径单点」（怎么写）——三样本分立命名、注入面与断言各自独立，不共用编号。
-  - **在树先例**：写板调用单点=`team.yml:4453/:4463`（PAT 注入与 project_state_write 调用，Ledger ⑤consumes 同锚）；翻板演员专档 `docs/板面关单翻板-最小操作指引.md` 佐证板面存在多条非单点写路径（板侧 automation 面）。
+  - **在树先例**：写板调用单点=`team.yml:4465/:4475`（PAT 注入与 project_state_write 调用，Ledger ⑤consumes 同锚）；翻板演员专档 `docs/板面关单翻板-最小操作指引.md` 佐证板面存在多条非单点写路径（板侧 automation 面）。
 
 ---
 
@@ -378,8 +377,8 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 | INV-1 | recorder 调用数>0（validator/worker 会话） | 包装器采样器（tool_call 计数） | 首步窗口=`first_persist_sec`（机器值：会话开始后至首个 recorder 落盘事件的秒数上界，入承载席 budgets 键）；全程窗口=budgets.droid_wall_sec | 告警事件＋recorder_call_count=0 上墙＋硬评论 |
 | INV-2 | verdict-partial 首步落盘（逐件纪律的机器面） | 落点存在性（PARTIAL_NAME，`salvage_verdict.py:18`） | 首步窗口 | 告警＋G-3 登记维度缺失标记 |
 | INV-3 | sealed 封章在窗口内达成 | adoptable 判据（`:45-47`） | droid_wall_sec＋adopt_reserve_sec | 不采认＋round 重验＋告警 |
-| INV-4 | worker-delta 每 pid 恰一条 | merge 面并集对账（`team.yml:896`） | workers-wall-merge 窗口 | 缺件路径＋缺席告警 |
-| INV-5 | plan-v2 落单（should_replan=true 时） | 落单步产物存在性（`team.yml:2423-2431` 面） | replan budgets 窗口 | 告警＋链终态 failure |
+| INV-4 | worker-delta 每 pid 恰一条 | merge 面并集对账（`team.yml:902`） | workers-wall-merge 窗口 | 缺件路径＋缺席告警 |
+| INV-5 | plan-v2 落单（should_replan=true 时） | 落单步产物存在性（`team.yml:2429-2437` 面） | replan budgets 窗口 | 告警＋链终态 failure |
 | INV-6 | final_status_card patch | 墙 closeout 切片 | assemble 窗口 | lint 红＋v3.0 告警 |
 | INV-7 | evidence.tar.gz manifest 齐 | validate manifest sha 门（锚件 2 §3 入口面） | prep→validate 交接窗口 | sha 门拒＋告警 |
 
@@ -398,7 +397,8 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 
 ### RS-1 replan 虚构死因钉子反转样本（四问题①）
 
-- **当年错误行为的钉子**：`tests/test_replan_context_and_skipped_outcome_r53c.py:190-205`——断言「F-1 检查拒绝」文案**必须逐字出现**于 replan prompt（分支缺席即推断 F-1 拒绝，无机器佐证；机制锚 `team.yml:2270` 起推断注释、`:2278-2279` 文案赋值，锚件 2 §10-①）。
+
+- **当年错误行为的钉子**：`tests/test_replan_context_and_skipped_outcome_r53c.py:190-205`——断言「F-1 检查拒绝」文案**必须逐字出现**于 replan prompt（分支缺席即推断 F-1 拒绝，无机器佐证；机制锚 `team.yml:2276` 起推断注释、`:2284-2285` 文案赋值，锚件 2 §10-①）。
 - **反转断言（三段，handoff-schemas §9.2 同批施工）**：
   1. **无证据不出文案**：分支缺席＋无 origin=f1 机器证据 → prompt 死因面呈现「未明（无机器证据）」，F-1 文案零出现（反转 :201-:202 逐字断言为 count==0 条件断言）。
   2. **有证据才出文案**：构造合法机器证据对象（origin=f1 的 machine_guard_record，F-1 拒绝事件发生时登记）→ prompt 含 F-1 文案且恰好一次（:205 count==1 断言保留但条件化——文案从「无条件推断」变「机器证实才可说」）。
@@ -408,7 +408,8 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 
 ### RS-2 900s 不执法反转样本（四问题②）
 
-- **当年错误行为**：执法与会话同体——裸跑 `timeout ... 900s droid exec`（原 `team.yml:599`——历史锚；废止后经包装器 `:605`；worker2 原 `:2784`→`:2801`），孤儿子进程持管道使 step 拖到 25m job 墙（45B 实测：名义 900s、实际 1800s，锚件 2 §10-②）；budgets lint 明文豁免该形态（`lint_workflow_budgets.py:43-51` worker/900s 豁免分支）。
+
+- **当年错误行为**：执法与会话同体——裸跑 `timeout ... 900s droid exec`（原 `team.yml:599`——历史锚；废止后经包装器 `:609`；worker2 原 `:2784`→`:2811`），孤儿子进程持管道使 step 拖到 25m job 墙（45B 实测：名义 900s、实际 1800s，锚件 2 §10-②）；budgets lint 明文豁免该形态（`lint_workflow_budgets.py:43-51` worker/900s 豁免分支）。
 - **反转断言**：
   1. **形态反转**：caps-gate BARE_DROID 探针——workflow 文本出现裸跑形态即红（豁免废止后对 7 席一律红，seat-gates §4.2 lint 同步反转）。
   2. **执法反转**：SL-3 fork-orphan 桩对 v3.0 包装器——进程组整组收（孤儿不存活）＋延迟上界数字（§3 采样矩阵）；同一注入对裸跑形态的失败剖面已由 45B 实证登记（证据锚：任务书口径，机制证据=锚件 2 §10-②），本样本不重建裸跑对照（不施工旧形态），以 SL-3 正解面收口。裸跑形态探针的执法载体=caps-gate BARE_DROID 判词（seat-gates §2.2 worker verification probes 键，round-3 起挂 worker 席 probe 面）——SL-7 文本层族不承载该注入（其注入面为 PAT 字面/I8_LIVE_B 残留/verdict 落点/secrets 位点四类，无裸跑项）。
@@ -417,7 +418,6 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 - **第 3 层边界**（不可施工面引用，failure-specs §0.4）：回合级熔断不在本仓施工——本样本的反转上限=会话级体外整组终止＋补卷回收；「回合预算/收束/续作」三能力为上游立项前置（登记件 :19-:24），任何把本样本解读为回合级执法承诺的表述即违反登记口径。
 
 ### RS-3 板面翻板回归样本（四问题③）
-
 - **当年错误行为**：PAT 写板「已验收」→人工关单→1–2 秒 Status 被翻回「施工中」，演员 `github-project-automation`（三单实测 #761/#763/#764，`docs/板面关单翻板-最小操作指引.md:12-14`）；repo 侧零可拦截写入点（`:24` 结论）。
 - **反转断言**：
   1. **发现面**：SL-6 漂移注入→board_drift 事件必产＋重写必发生＋仍漂移硬评论必报（§2.6）。
@@ -474,12 +474,12 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 
 | 锚 | 解析判据（该行应含） | 来源 |
 |---|---|---|
-| `team.yml:605` | `run_droid_session.py`（worker 包装调用；原裸跑 :599——历史锚——已废止） | 转引 seat-gates 附A |
-| `team.yml:741` | `reset --soft` | 转引 |
-| `team.yml:896` | `merge_worker_deltas` | 转引 |
-| `team.yml:1234` | `worker_salvage`（接线区段起） | 转引 |
-| `team.yml:2431` | 落单步机器校验区段起 | 转引 handoff-schemas 附表 |
-| `team.yml:2801` | `run_droid_session.py`（worker2 包装调用；原裸跑 :2784——历史锚——已废止） | 转引 |
+| `team.yml:609` | `run_droid_session.py`（worker 包装调用；原裸跑 :599——历史锚——已废止） | 转引 seat-gates 附A |
+| `team.yml:747` | `reset --soft` | 转引 |
+| `team.yml:902` | `merge_worker_deltas` | 转引 |
+| `team.yml:1240` | `worker_salvage`（接线区段起） | 转引 |
+| `team.yml:2437` | 落单步机器校验区段起 | 转引 handoff-schemas 附表 |
+| `team.yml:2811` | `run_droid_session.py`（worker2 包装调用；原裸跑 :2784——历史锚——已废止） | 转引 |
 | `scripts/team/foreman_run_lib.py:41` | `"droid_wall_sec": 600`（lead） | ★ |
 | `scripts/team/foreman_run_lib.py:48` | `"validator": {` | 转引 failure-specs 附A |
 | `scripts/team/foreman_run_lib.py:51` | `"replan": {` | 转引 failure-specs 附A |
