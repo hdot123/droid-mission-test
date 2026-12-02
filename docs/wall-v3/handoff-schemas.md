@@ -12,9 +12,9 @@
 
 | 交接物 | 现状承载 | 现状形状 | 缺口 |
 |---|---|---|---|
-| worker-delta | `scripts/team/write_worker_delta.py`（上墙 `team.yml:847`） | JSON：`pid/result/cancel_reason/session_outcome/droid_exit_code/stream_tail_marker`（main() payload 结构） | 结局面齐（死因三字段机器分类），无因果叙事面；`session_outcome` 枚举 ok/wall_killed/job_wall_cancelled（classify_session_outcome `:45` 起枚举分支 `:63-75`；schema 枚举 `schemas/foreman-run.v1.schema.json:146-150`） |
+| worker-delta | `scripts/team/write_worker_delta.py`（上墙 `team.yml:853`） | JSON：`pid/result/cancel_reason/session_outcome/droid_exit_code/stream_tail_marker`（main() payload 结构） | 结局面齐（死因三字段机器分类），无因果叙事面；`session_outcome` 枚举 ok/wall_killed/job_wall_cancelled（classify_session_outcome `:45` 起枚举分支 `:63-75`；schema 枚举 `schemas/foreman-run.v1.schema.json:146-150`） |
 | verdict | `scripts/team/salvage_verdict.py`（validator 逐件落盘；D-2 封章 `:121` sealed 粘性） | `verdict-partial.json`：`salvage_schema_version=validator-partial.v1/round/final/analyzed_count/processes[{id,verdict(pass|fail),reason}]/conflicts[{process,summary,evidence}]`（salvage_verdict() 返回结构 `:30-68`；CLI `--verdict pass|fail` choices） | verdict 仅二值枚举；`reason` 自由文本承载判定（违反「自由文本只给人看」）；evidence 字段无引用格式强制 |
-| plan-v2 | replan 落单步（`team.yml:2423-2431`，机器校验：覆盖集/claim 不相交/受保护路径） | `team-plan-v2.json` changes 数组（脚本校验面，无 JSON Schema 载体） | 无 schema 文件；死因叙事含脚本内置推断（`team.yml:2270-2282`，F-1 文案 `:2278-2279`）且被 `tests/test_replan_context_and_skipped_outcome_r53c.py:190-206` 逐字钉住 |
+| plan-v2 | replan 落单步（`team.yml:2429-2431`，机器校验：覆盖集/claim 不相交/受保护路径） | `team-plan-v2.json` changes 数组（脚本校验面，无 JSON Schema 载体） | 无 schema 文件；死因叙事含脚本内置推断（`team.yml:2276-2282`，F-1 文案 `:2278-2279`）且被 `tests/test_replan_context_and_skipped_outcome_r53c.py:190-206` 逐字钉住 |
 | handoff | worker prompt 单源（`scripts/team/worker_prompt_template.py`，产物指令行） | `team/handoffs/<pid>.md` 自由 Markdown＋`team/status/<pid>.json`（键：id/title/state/files/checks） | handoff.md 无结构约束（自由文本给人看，合规）；status.json 无 schema 校验载体 |
 
 **现状一句话**：结局面（发生什么）已有机器载体与枚举；**因果面（为什么）没有 schema**——死因叙事可由脚本推断或会话自述生成，无证据引用强制，无「未明」缺省。本件对象即此缺口（59 轮四问题①的 schema 层收口）。
@@ -86,7 +86,6 @@
 | `job_wall_cancel` | delta 分类器：job cancelled（JOB_STATUS env 分支） | session_outcome=job_wall_cancelled |
 | `self_crash` | delta 分类器：非零退出且无 completion（非 124/137 族，含 catch-all 码与未记录码） | 归责根治的死族分支（attribution_reason.py 非 124/137 分支措辞） |
 | `unknown` | 无机器证据时唯一合法值——**不得推断** | 现状无此缺省（四问题①缺口） |
-
 **构造权**：cause/evidence_refs 由机器分类步（write_worker_delta 演进体）构造；会话（droid exec 进程）无 cause 构造入口——会话只能产 narrative（自由文本），不产因果字段。
 
 ### 2.1 违约负例（验收线素材，每条常驻 pytest 负例设计）
@@ -193,7 +192,6 @@
 | overall.verdict | `pass`/`fail`/`unknown` | **unknown=验收席合法终局**：judgeable 集不可判时不得强行二值 |
 
 **双向约束语义**（与 §2/§4 同一形制）：judged[]/overall 的条件约束是双向的——`unknown`（cause 或 verdict 任一）⇒ `evidence_refs` 必空；非 `unknown` ⇒ 必非空。V-1/V-5 的「unknown 且 refs 非空」与 V-2 的「checks_red 且 refs 空」都由该 if/then 对拒绝，无需无条件 minItems。
-
 **约束继承现状纪律面（v2 契约四条按载体分面，锚位实读 2026-11-29）**：红章判死——prompt 单源纪律（`validator_prompt_template.py:97` HARD RULE）＋**代码执法面在树**（`adopt_verdict.py:98` `_gate_red_reason`／`:138` `machine_gate_reds`，机器闸对红 marker 判死）；冲突升级必录——prompt 文字纪律（`validator_prompt_template.py:98`），无代码执法面（对位 as-is:61「prompt 文字无运行时效力」口径）；D-2 封章粘性（`salvage_verdict.py:121` sealed，代码执法）；pytest 计数单源 check-summary.json——prompt 文字纪律（`validator_prompt_template.py:100`），无代码执法面。四条纪律全部进入 v2 契约测试（§7）。
 
 ### 3.1 违约负例
@@ -264,7 +262,8 @@
 }
 ```
 
-**f1_rejected_machine_confirmed 与现状推断的区别**：现状文案「F-1 检查拒绝」由分支缺席**推断**（无机器记录佐证，`team.yml:2279-2287`）；v2 的该枚举值**只能由机器守卫记录构造**——F-1 拒绝事件必须在发生时即登记证据对象（§6 机器证据构造方），分支缺席＋无 F-1 证据＝`unknown`（分支缺席本身不是死因，是缺料事实）。**钉子反转**见 §9.2。
+
+**f1_rejected_machine_confirmed 与现状推断的区别**：现状文案「F-1 检查拒绝」由分支缺席**推断**（无机器记录佐证，`team.yml:2285-2287`）；v2 的该枚举值**只能由机器守卫记录构造**——F-1 拒绝事件必须在发生时即登记证据对象（§6 机器证据构造方），分支缺席＋无 F-1 证据＝`unknown`（分支缺席本身不是死因，是缺料事实）。**钉子反转**见 §9.2。
 
 ### 4.1 违约负例
 
@@ -364,7 +363,7 @@ lead / worker / replan / assemble 会话**无构造入口**：包装器不向这
 2. **负对照共用生产校验路径**：负例（各节违约表）与生产校验用同一 jsonschema 校验器实现——测试红即生产红，牙齿一致（对位引擎 `tests/test_module_capabilities_contract.py` 负对照形制）。
 3. **判词只增不改**：§2/§3/§4/§5 枚举词表只增不改；改名/删枚举值即破坏下游采认（对位判词纪律要点 4）。
 4. **演进规则（v1→v2→…）**：schema_version 常量随之递增；旧版本读取兼容窗口一次裁定期（大哥裁），窗口外旧版本拒收——不做无限兼容。
-5. **采认对位**：verdict/plan-v2 的采认链沿用现状 fail-closed pick 与 adopt 面（`team.yml:1732` run_adopt_step、`:4442` pick_verdict_from_wall）——schema 演进不放松采认 fail-closed 语义。
+5. **采认对位**：verdict/plan-v2 的采认链沿用现状 fail-closed pick 与 adopt 面（`team.yml:1738` run_adopt_step、`:4454` pick_verdict_from_wall）——schema 演进不放松采认 fail-closed 语义。
 
 ---
 
@@ -387,7 +386,8 @@ lead / worker / replan / assemble 会话**无构造入口**：包装器不向这
 
 ### 9.1 机制根因（现状，锚件 2 §10-①）
 
-replan 步 heredoc 由「分支缺席」**推断**「F-1 检查拒绝」死因（`team.yml:2270` 注释起、`:2276` branch_present 判定、`:2278-2279` F-1 文案赋值）；F-1 拒绝的真实机器记录（worker job 日志一行）从不进 replan 输入面——叙事无佐证。
+
+replan 步 heredoc 由「分支缺席」**推断**「F-1 检查拒绝」死因（`team.yml:2276` 注释起、`:2282` branch_present 判定、`:2278-2279` F-1 文案赋值）；F-1 拒绝的真实机器记录（worker job 日志一行）从不进 replan 输入面——叙事无佐证。
 
 ### 9.2 设计收口（三件套）
 
@@ -403,18 +403,18 @@ replan 步 heredoc 由「分支缺席」**推断**「F-1 检查拒绝」死因�
 
 | 锚 | 解析判据（该行应含） |
 |---|---|
-| `team.yml:847` | `write_worker_delta` |
-| `team.yml:896` | `merge_worker_deltas` |
-| `team.yml:871` | `prep_should_run` |
-| `team.yml:1234` | `worker_salvage`（接线区段起） |
-| `team.yml:1526` | `build_validator_prompt` |
-| `team.yml:1732` | `run_adopt_step` |
-| `team.yml:2152` | `replan:`（job 头） |
-| `team.yml:2270` | `Round-53 fix`（推断注释起） |
-| `team.yml:2287` | `branch_present`（判定行） |
-| `team.yml:2289` | `the round-1 branch for process`（F-1 文案赋值行） |
-| `team.yml:2431` | 落单步（步名/机器校验区段起） |
-| `team.yml:4442` | `pick_verdict_from_wall` |
+| `team.yml:853` | `write_worker_delta` |
+| `team.yml:902` | `merge_worker_deltas` |
+| `team.yml:877` | `prep_should_run` |
+| `team.yml:1240` | `worker_salvage`（接线区段起） |
+| `team.yml:1532` | `build_validator_prompt` |
+| `team.yml:1738` | `run_adopt_step` |
+| `team.yml:2158` | `replan:`（job 头） |
+| `team.yml:2276` | `Round-53 fix`（推断注释起） |
+| `team.yml:2293` | `branch_present`（判定行） |
+| `team.yml:2295` | `the round-1 branch for process`（F-1 文案赋值行） |
+| `team.yml:2437` | 落单步（步名/机器校验区段起） |
+| `team.yml:4454` | `pick_verdict_from_wall` |
 | `scripts/team/write_worker_delta.py:29` | STREAM_INTERRUPT_MARKER |
 | `scripts/team/write_worker_delta.py:42` | SELF_EXIT_CODES |
 | `scripts/team/write_worker_delta.py:45` | classify_session_outcome |
