@@ -18,6 +18,22 @@ FORBIDDEN = [
     (re.compile(r"adopt_verdict\.py[^\n]*\|\|\s*true"), "adopt_verdict must not use || true (I5)"),
     (re.compile(r"compute_validate_conclusion\.py[^\n]*\|\|\s*true"), "derive must not use || true (I5)"),
     (re.compile(r"init_wall"), "init_wall forbidden in team.yml except via env-check (I3)"),
+    # M2 env 体积门（VAL-DEF-002）：workflow 内把大 JSON 载荷 export 进环境
+    # 变量（或向 GITHUB_ENV 追加大 JSON）= E2BIG 死法同形（W-20  corpse:
+    # 每支在飞 run ~28KB，第 4 支越 MAX_ARG_STRLEN=131072B，同 step 后续
+    # exec 全灭）。巨 JSON 只能过管道/文件通道，禁止进 env。
+    (
+        re.compile(r"(?m)^[^\n]*\bexport\s+[A-Z][A-Z0-9_]*JSON\s*="),
+        "E2BIG: workflow exports a large JSON payload into env (use pipe/file channel)",
+    ),
+    (
+        re.compile(r"(?m)^[^\n]*\bexport\s+[A-Z][A-Z0-9_]*JSON\b(?!\s*=)"),
+        "E2BIG: workflow exports a JSON env var without a bounded channel",
+    ),
+    (
+        re.compile(r'(?m)^[^\n]*JSON[^\n]*>>\s*["]?\$GITHUB_ENV'),
+        "E2BIG: workflow appends a JSON payload to GITHUB_ENV (use pipe/file channel)",
+    ),
     (
         re.compile(r"pick_verdict_from_wall\.py[\s\S]{0,800}?--chain-result"),
         "pick_verdict must not inject needs.*_RESULT (I2 fail-closed)",
@@ -99,11 +115,12 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--workflow", default=".github/workflows/team.yml")
     args = p.parse_args()
-    text = Path(args.workflow).read_text(encoding="utf-8")
+    workflow_path = Path(args.workflow)
+    text = workflow_path.read_text(encoding="utf-8")
     errors: list[str] = []
     for rx, msg in FORBIDDEN:
         if rx.search(text):
-            errors.append(msg)
+            errors.append(f"{workflow_path.name}: {msg}")
     if not PREP_GATE.search(text):
         errors.append("prep job must gate on workers-wall-merge.outputs.prep_should_run (I1)")
     if not PREP2_GATE.search(text):
@@ -123,6 +140,16 @@ def main() -> int:
         chunk = text[m.start() : m.start() + 180]
         if re.search(r"if:\s*always\(\)", chunk):
             errors.append("validate upload uses if: always() without wall gate")
+    # E2BIG 体积门覆盖全部 workflow（不只被 lint 的那一支）：负对照样本可用
+    # --workflow 独立喂入，同形禁令在每支 workflow 上恒跑。
+    workflow_dir = workflow_path.resolve().parent
+    for wf in sorted(workflow_dir.glob("*.yml")):
+        if wf.resolve() == workflow_path.resolve():
+            continue
+        wf_text = wf.read_text(encoding="utf-8")
+        for rx, msg in FORBIDDEN:
+            if "E2BIG:" in msg and rx.search(wf_text):
+                errors.append(f"{wf.name}: {msg}")
     if errors:
         print("lint failures:", *errors, sep="\n", file=sys.stderr)
         return 1

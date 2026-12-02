@@ -359,9 +359,12 @@ class TestFamilyRegistry:
         assert (run_dir / supervisor.SENTINEL_NAME).exists()
         assert not (REPO_ROOT / "run-pollution").exists()
         assert not (REPO_ROOT / "tests" / "run-pollution").exists()
-        assert not (REPO_ROOT / "session-config.json").exists(), (
-            "family must never write wrapper artifacts into the real tree"
-        )
+        # M2 同向锁（VAL-DEF-001）：必死 canary 的排除集直接从包装器的机器
+        # 可读 writes 声明派生——两侧漂移即红，禁止再写死第二份名单。
+        for artifact in run_worker_session.WRAPPER_WRITES_DECLARATION["session_artifacts"]:
+            assert not (REPO_ROOT / artifact).exists(), (
+                "family must never write wrapper artifacts into the real tree"
+            )
 
 
 # ---------------------------------------------------------------------------

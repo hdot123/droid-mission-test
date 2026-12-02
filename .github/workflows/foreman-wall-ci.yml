@@ -38,7 +38,7 @@ jobs:
         # tests/test_caps_ci_wiring.py）。
         env:
           WALL_V3_LATENCY_WRITE: "1"
-        run: pytest tests/test_foreman_wall_contract.py tests/test_foreman_wall_failure_paths.py tests/test_foreman_wall_death_matrix.py tests/test_foreman_wall_worker_delta_outcome.py tests/test_gh_project_parse_contract.py tests/test_budget_slice_batch3.py tests/test_validate_step_workdir_smoke.py tests/test_adopt_session_outcome_w12.py tests/test_workflow_w11_derive_chain_decouple.py tests/test_workflow_workers_merge_wall_sync_decouple.py tests/test_wall_v3_budget_keys.py tests/test_seat_caps_contract.py tests/test_worker_wrapper.py tests/test_session_supervisor.py tests/test_wall_v3_must_die.py tests/test_caps_ci_wiring.py tests/test_team_yml_anchor_lock.py -q
+        run: pytest tests/test_foreman_wall_contract.py tests/test_foreman_wall_failure_paths.py tests/test_foreman_wall_death_matrix.py tests/test_foreman_wall_worker_delta_outcome.py tests/test_gh_project_parse_contract.py tests/test_budget_slice_batch3.py tests/test_validate_step_workdir_smoke.py tests/test_adopt_session_outcome_w12.py tests/test_workflow_w11_derive_chain_decouple.py tests/test_workflow_workers_merge_wall_sync_decouple.py tests/test_wall_v3_budget_keys.py tests/test_seat_caps_contract.py tests/test_worker_wrapper.py tests/test_env_check_gate_shell.py tests/test_session_supervisor.py tests/test_wall_v3_must_die.py tests/test_caps_ci_wiring.py tests/test_team_yml_anchor_lock.py -q
       # wall-v3 延迟出数链第二环：上传上一步落盘的延迟 payload（恒跑、
       # 无条件门、payload 缺席即红——零静默绿）。
       - name: Upload enforcement latency profile (wall-v3, always-on)

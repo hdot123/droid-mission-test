@@ -33,6 +33,14 @@ from typing import Any
 # 生成物 schema 版本（一次定死；演进走同批改锁——parse 与 build 共用本常量）。
 SESSION_CONFIG_VERSION = "worker-session-config.v1"
 SESSION_CONFIG_NAME = "session-config.json"
+# 包装器自有写位的机器可读声明（M2 同向锁 VAL-DEF-001）：包装器在会话启动
+# 窗口内写且只写这一类生成物；必死 canary 的排除集从本声明派生，两边漂移
+# 即红。增/改名或删减写位须先改本声明再同批改 canary 派生面，禁止第二份
+# 手工名单（名单同源是锁成立的前提）。
+WRAPPER_WRITES_DECLARATION = {
+    "schema_version": SESSION_CONFIG_VERSION,
+    "session_artifacts": (SESSION_CONFIG_NAME,),
+}
 # 写位沙盒注入面（W-19 根治）：session-config.json 落位目录由环境注入——
 # CI worker/worker2 步注入 $RUNNER_TEMP 派生沙盒目录；未注入回退 cwd（存量
 # 调用面兼容形态）。真树根恒零生成物（canary 对 REPO_ROOT/session-config.json

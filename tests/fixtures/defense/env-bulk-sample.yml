@@ -1,0 +1,17 @@
+name: defense-lines negative control (E2BIG)
+
+# M2 VAL-DEF-002 negative control only — never wired into a live workflow.
+# This file deliberately violates the env-volume gate: the whole in-flight
+# runs JSON is exported into an env var, the exact W-20 corpse shape that
+# detonates at MAX_ARG_STRLEN=131072B on the fourth concurrent team run.
+on: workflow_dispatch
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Export monster payload (must be red)
+        run: |
+          RUNS_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/team.yml/runs?status=in_progress&per_page=20")
+          export RUNS_JSON
+          echo "${#RUNS_JSON}"
