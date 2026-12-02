@@ -14,7 +14,7 @@
 |---|---|---|---|
 | worker-delta | `scripts/team/write_worker_delta.py`（上墙 `team.yml:853`） | JSON：`pid/result/cancel_reason/session_outcome/droid_exit_code/stream_tail_marker`（main() payload 结构） | 结局面齐（死因三字段机器分类），无因果叙事面；`session_outcome` 枚举 ok/wall_killed/job_wall_cancelled（classify_session_outcome `:45` 起枚举分支 `:63-75`；schema 枚举 `schemas/foreman-run.v1.schema.json:146-150`） |
 | verdict | `scripts/team/salvage_verdict.py`（validator 逐件落盘；D-2 封章 `:121` sealed 粘性） | `verdict-partial.json`：`salvage_schema_version=validator-partial.v1/round/final/analyzed_count/processes[{id,verdict(pass|fail),reason}]/conflicts[{process,summary,evidence}]`（salvage_verdict() 返回结构 `:30-68`；CLI `--verdict pass|fail` choices） | verdict 仅二值枚举；`reason` 自由文本承载判定（违反「自由文本只给人看」）；evidence 字段无引用格式强制 |
-| plan-v2 | replan 落单步（`team.yml:2429-2431`，机器校验：覆盖集/claim 不相交/受保护路径） | `team-plan-v2.json` changes 数组（脚本校验面，无 JSON Schema 载体） | 无 schema 文件；死因叙事含脚本内置推断（`team.yml:2276-2282`，F-1 文案 `:2278-2279`）且被 `tests/test_replan_context_and_skipped_outcome_r53c.py:190-206` 逐字钉住 |
+| plan-v2 | replan 落单步（`team.yml:2429-2437`，机器校验：覆盖集/claim 不相交/受保护路径） | `team-plan-v2.json` changes 数组（脚本校验面，无 JSON Schema 载体） | 无 schema 文件；死因叙事含脚本内置推断（`team.yml:2276-2288`，F-1 文案 `:2284-2285`）且被 `tests/test_replan_context_and_skipped_outcome_r53c.py:190-206` 逐字钉住 |
 | handoff | worker prompt 单源（`scripts/team/worker_prompt_template.py`，产物指令行） | `team/handoffs/<pid>.md` 自由 Markdown＋`team/status/<pid>.json`（键：id/title/state/files/checks） | handoff.md 无结构约束（自由文本给人看，合规）；status.json 无 schema 校验载体 |
 
 **现状一句话**：结局面（发生什么）已有机器载体与枚举；**因果面（为什么）没有 schema**——死因叙事可由脚本推断或会话自述生成，无证据引用强制，无「未明」缺省。本件对象即此缺口（59 轮四问题①的 schema 层收口）。
@@ -263,7 +263,7 @@
 ```
 
 
-**f1_rejected_machine_confirmed 与现状推断的区别**：现状文案「F-1 检查拒绝」由分支缺席**推断**（无机器记录佐证，`team.yml:2285-2287`）；v2 的该枚举值**只能由机器守卫记录构造**——F-1 拒绝事件必须在发生时即登记证据对象（§6 机器证据构造方），分支缺席＋无 F-1 证据＝`unknown`（分支缺席本身不是死因，是缺料事实）。**钉子反转**见 §9.2。
+**f1_rejected_machine_confirmed 与现状推断的区别**：现状文案「F-1 检查拒绝」由分支缺席**推断**（无机器记录佐证，`team.yml:2285-2293`）；v2 的该枚举值**只能由机器守卫记录构造**——F-1 拒绝事件必须在发生时即登记证据对象（§6 机器证据构造方），分支缺席＋无 F-1 证据＝`unknown`（分支缺席本身不是死因，是缺料事实）。**钉子反转**见 §9.2。
 
 ### 4.1 违约负例
 
@@ -371,10 +371,10 @@ lead / worker / replan / assemble 会话**无构造入口**：包装器不向这
 
 | 校验点 | 校验物 | 判词/后果 |
 |---|---|---|
-| 上墙合并步（workers-wall-merge `:885` merge_worker_deltas 演进体） | worker-delta v2 | schema 校验拒＝该 delta 不入墙并集（prep 门按缺 delta 走既有缺件路径） |
-| adopt 采认步（`:1721` run_adopt_step 演进体） | verdict v2 | 校验拒＝不采认（fail-closed，链 result=failure） |
-| replan 落单步（`:2420-2423` 机器校验演进体） | plan-v2 v1 | 校验拒＝不落单（无 v2 子单产生） |
-| prep 门（`:860` prep_should_run 面） | status/handoff v1 | 校验拒＝该 pack 缺件（走补卷守卫四条件判定） |
+| 上墙合并步（workers-wall-merge `:891` merge_worker_deltas 演进体） | worker-delta v2 | schema 校验拒＝该 delta 不入墙并集（prep 门按缺 delta 走既有缺件路径） |
+| adopt 采认步（`:1727` run_adopt_step 演进体） | verdict v2 | 校验拒＝不采认（fail-closed，链 result=failure） |
+| replan 落单步（`:2426-2429` 机器校验演进体） | plan-v2 v1 | 校验拒＝不落单（无 v2 子单产生） |
+| prep 门（`:866` prep_should_run 面） | status/handoff v1 | 校验拒＝该 pack 缺件（走补卷守卫四条件判定） |
 | caps-gate（seat-gates §1.3） | 全部交接物＋证据登记文件 | narrative-without-evidence / evidence-construct-violation 红 |
 | CI 恒跑 | 契约测试族（§7） | 负例全绿＝执法在岗；接线锁断言校验步恒跑（零 if 零 continue-on-error） |
 
@@ -387,7 +387,7 @@ lead / worker / replan / assemble 会话**无构造入口**：包装器不向这
 ### 9.1 机制根因（现状，锚件 2 §10-①）
 
 
-replan 步 heredoc 由「分支缺席」**推断**「F-1 检查拒绝」死因（`team.yml:2276` 注释起、`:2282` branch_present 判定、`:2278-2279` F-1 文案赋值）；F-1 拒绝的真实机器记录（worker job 日志一行）从不进 replan 输入面——叙事无佐证。
+replan 步 heredoc 由「分支缺席」**推断**「F-1 检查拒绝」死因（`team.yml:2276` 注释起、`:2282` branch_present 判定、`:2284-2285` F-1 文案赋值）；F-1 拒绝的真实机器记录（worker job 日志一行）从不进 replan 输入面——叙事无佐证。
 
 ### 9.2 设计收口（三件套）
 

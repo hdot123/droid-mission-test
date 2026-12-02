@@ -129,11 +129,11 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 
 **7 席**：领班 lead、工人 worker、验收 validator、改计划 replan、备料 prep、装配 assemble、写板 recorder。
 
-- **写板席（recorder）**是目标态独立席：现状无独立 job，职能由两处承载——validator prompt 纪律（`team.yml:1532` build_validator_prompt 单源）＋prep 补卷器机器兜底（`team.yml:1232-1234` worker_salvage 接线区段）。立席=对「纪律缺席无报警」（四问题④）的结构化收编（§5.1 §7）。
+- **写板席（recorder）**是目标态独立席：现状无独立 job，职能由两处承载——validator prompt 纪律（`team.yml:1532` build_validator_prompt 单源）＋prep 补卷器机器兜底（`team.yml:1232-1240` worker_salvage 接线区段）。立席=对「纪律缺席无报警」（四问题④）的结构化收编（§5.1 §7）。
 - **二轮镜像**：worker2（`team.yml:2714`）/ prep2（`:3141`）/ validate2（`:3652`）/ revalidate2（`:4044`）为一轮对应席镜像，**门清单按一轮对应席同构适用**，差异点仅分支后缀 `-r2`、validate2 flips 翻案记账（`team.yml:3982`）。
 - **辅助面**：workers-wall-merge（`team.yml:868`）是无 droid 纯脚本合并 job，登记为工人席墙出口合并面，不占席位；env-check（`team.yml:37` 引用）是零号门（非席位），其凭证面收口归 §3.3 图外件⑤。
 
-**现状对位行号**（全部实读核实）：lead=`team.yml:52`、worker=`:503`（现行包装器调用 `:609`，原裸跑形态已于 §4 废止）、prep=`:953`、validate=`:1399`（双 token 置空 `:1401-1402`/`:1513-1514`）、revalidate=`:1796`、replan=`:2158`（会话零 token `:2221-2222`、落单 `:2437`）、assemble=`:4423`（PAT `:4465`）。
+**现状对位行号**（全部实读核实）：lead=`team.yml:52`、worker=`:503`（现行包装器调用 `:609`，原裸跑形态已于 §4 废止）、prep=`:953`、validate=`:1399`（双 token 置空 `:1407-1408`/`:1519-1520`）、revalidate=`:1796`、replan=`:2158`（会话零 token `:2227-2228`、落单 `:2437`）、assemble=`:4423`（PAT `:4465`）。
 
 ### 2.2 七席位门清单（TOML 段样例）
 
@@ -143,15 +143,15 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 
 **worker**（现状矩阵 `team.yml:503`，timeout 25m `:508`；会话**裸跑** `:599`（历史锚——设计稿时点现状，F3 后废止）——worker2 同款 `:2784`）——收口=收进包装器（§2.5），写目标=卡面 allowed 集合（F-1 载体，`team.yml:747` reset --soft 对比面）＋handoffs/status/delta 三路径；verdict.json/md 顶层孤儿路径不是本席制品，默认删（§3.2 件④）。令牌：会话步零 GH token（最小面维持），commit 步 github.token（`:714`）。**default-deny 声明：会话可写文件以卡面 allowed＋handoffs/status 为全集、可调工具以包装器白名单为全集、可持令牌以 token_scope 为全集——清单之外不存在；裸跑形态不是本席的门，是待废止越权形态。**
 
-**prep**（`team.yml:953`，纯脚本零 droid 零 BYOM；补卷接线 `:1226-1234`）——写面=候选分支＋补卷器 packs 缺失件；步级超时 600s/300s 入 budgets 键。**default-deny 声明：零 droid 会话、零 BYOM；可写面=候选分支＋packs 缺失件——清单之外不存在。**
+**prep**（`team.yml:953`，纯脚本零 droid 零 BYOM；补卷接线 `:1232-1240`）——写面=候选分支＋补卷器 packs 缺失件；步级超时 600s/300s 入 budgets 键。**default-deny 声明：零 droid 会话、零 BYOM；可写面=候选分支＋packs 缺失件——清单之外不存在。**
 
-**validator**（`team.yml:1399`；job 级与步级双 token 显式置空 `:1401-1402`/`:1513-1514`；包装 `:1540`，预算 480＋adopt 储备 120 `foreman_run_lib.py:46-47`）——全链唯一零 GitHub 权席；可写面=verdict 系列＋证据对象；可读面=证据包＋墙；预算四键实名（`droid_wall_sec`=480 包装器会话墙／`adopt_reserve_sec`=120 采认储备／`job_timeout_min`=15 job 墙（软超时公式基座＝平台 envelope，与单源契约切片 `job_wall_min=12` 同名异义已消除——基座另立键名，切片语义归 `default_budgets()` 单源）／`soft_timeout_sec`=500 体外哨兵线（=job 900s−400s）；480 vs 500 对偶语义与 job 墙对平见底稿 seat-gates §2.4 budgets 注；序约束按执行序形态成立——soft_timeout_sec ≥ droid_wall_sec 恒真＋soft_timeout_sec＋adopt_reserve_sec ≤ job_timeout_min×60 总包络恒真，adopt 储备为会话步后独立计时步（加法形态 soft ≥ droid_wall＋adopt 对 validator 500<600 为假，核清留痕见 seat-gates §2.4 budgets 注））。**default-deny 声明：零 GitHub 写权；可写面=verdict 系列＋证据对象——清单之外不存在。**
+**validator**（`team.yml:1399`；job 级与步级双 token 显式置空 `:1407-1408`/`:1519-1520`；包装 `:1540`，预算 480＋adopt 储备 120 `foreman_run_lib.py:46-47`）——全链唯一零 GitHub 权席；可写面=verdict 系列＋证据对象；可读面=证据包＋墙；预算四键实名（`droid_wall_sec`=480 包装器会话墙／`adopt_reserve_sec`=120 采认储备／`job_timeout_min`=15 job 墙（软超时公式基座＝平台 envelope，与单源契约切片 `job_wall_min=12` 同名异义已消除——基座另立键名，切片语义归 `default_budgets()` 单源）／`soft_timeout_sec`=500 体外哨兵线（=job 900s−400s）；480 vs 500 对偶语义与 job 墙对平见底稿 seat-gates §2.4 budgets 注；序约束按执行序形态成立——soft_timeout_sec ≥ droid_wall_sec 恒真＋soft_timeout_sec＋adopt_reserve_sec ≤ job_timeout_min×60 总包络恒真，adopt 储备为会话步后独立计时步（加法形态 soft ≥ droid_wall＋adopt 对 validator 500<600 为假，核清留痕见 seat-gates §2.4 budgets 注））。**default-deny 声明：零 GitHub 写权；可写面=verdict 系列＋证据对象——清单之外不存在。**
 
-**replan**（`team.yml:2158`；包装 `:2406-2416`；落单步 `:2431-2434`）——**两会话面拆门**：现状「无 token 会话步（`:2221-2222`）与全权 issue 写落单步（`:2440` GH_TOKEN）同 job 混合」是多出的门，默认删后拆为「无 token 会话门＋落单写门」两个子门分别授权独立审计；死因叙事只能挂证据对象或取「未明」（§2.6）。**default-deny 声明：可写面=team-plan-v2.json＋拆门后独立授权的落单写；无证据不出因果结论——清单之外不存在，「未明」是唯一合法缺省。**
+**replan**（`team.yml:2158`；包装 `:2412-2422`；落单步 `:2437-2440`）——**两会话面拆门**：现状「无 token 会话步（`:2227-2228`）与全权 issue 写落单步（`:2440` GH_TOKEN）同 job 混合」是多出的门，默认删后拆为「无 token 会话门＋落单写门」两个子门分别授权独立审计；死因叙事只能挂证据对象或取「未明」（§2.6）。**default-deny 声明：可写面=team-plan-v2.json＋拆门后独立授权的落单写；无证据不出因果结论——清单之外不存在，「未明」是唯一合法缺省。**
 
 **assemble**（`team.yml:4423`，纯脚本零 droid；墙权威 pick `:4454`；PAT 写板单点 `:4465`→`:4475` project_state_write）——GitHub 写面=板面 PAT 单点＋PR create（`:4541`）＋issue 关闭/评论（`:4670`）三登记面；两令牌按写目标分面禁混用；human_stop（schema `:33`）消费门补齐（§2.3 probes）。**default-deny 声明：零 droid；写面=板面 PAT 单点＋PR＋issue 三登记面——清单之外不存在。**
 
-**recorder**（目标态立席；承载点 `team.yml:1532`/`:1226-1234`；D-2 封章粘性 `salvage_verdict.py:121` sealed）——可写面=verdict-partial（`salvage_verdict.py:18` PARTIAL_NAME）＋status 骨架＋补卷记录三路径；零跨席读、零 GitHub 写；**缺席（该写不写）不是豁免，是告警事件**（§5.2 INV-1/2）。**default-deny 声明：可写面=三路径——清单之外不存在。**
+**recorder**（目标态立席；承载点 `team.yml:1532`/`:1232-1240`；D-2 封章粘性 `salvage_verdict.py:121` sealed）——可写面=verdict-partial（`salvage_verdict.py:18` PARTIAL_NAME）＋status 骨架＋补卷记录三路径；零跨席读、零 GitHub 写；**缺席（该写不写）不是豁免，是告警事件**（§5.2 INV-1/2）。**default-deny 声明：可写面=三路径——清单之外不存在。**
 
 ### 2.3 与引擎 M-CAP 的对位表（7 席 × 键集满覆盖）
 
@@ -187,7 +187,7 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 | 3 | repo 全树读授权（会话默认全读） | lead | 锚件 2 §1 | 默认删；读面登记 state_reads |
 | 4 | verdict.json/md 顶层孤儿写路径 | worker | worker prompt 单源（checks 副产物自删纪律） | 默认删；包装器预授权不含＋探针判红（§3.2 件④） |
 | 5 | verify 步全仓 subprocess 无超时 | worker | 锚件 2 §2（verify 面） | 默认删；收口卡面 checks 白名单＋300s 步超时 |
-| 6 | 会话面与落单写面同 job 混合 | replan | `team.yml:2227-2222`（会话零 token）vs `:2440`（落单 GH_TOKEN） | 默认删；两会话面拆门（§2.2 replan） |
+| 6 | 会话面与落单写面同 job 混合 | replan | `team.yml:2227-2228`（会话零 token）vs `:2440`（落单 GH_TOKEN） | 默认删；两会话面拆门（§2.2 replan） |
 | 7 | 5 secrets 全量入 env-check 环境 | env-check（零号门） | `env-check.yml:82-86`（gate 步五注入）、`:238-240`（wall 步三件重复） | 默认删；按消费分离注入收口（§3.3 件⑤） |
 | 8 | 板面终态图外写入口（Item closed 自动化翻板） | assemble（板侧） | `docs/板面关单翻板-最小操作指引.md:12-14`（三单实测）、`:24`（repo 不可拦截结论） | 默认删的落点在板侧 Disable/终态选项改造（人工，呈裁清单 §8）；repo 侧配合=board_drift 终态一致性复核（§3.2 件①） |
 
@@ -229,7 +229,7 @@ state_reads / local_uses / probes / callers / authorization / verification / bud
 | ① | 板面 Item closed 自动化（关单翻板） | 板侧 Projects #33 内建规则（非 repo 树）；证据 `docs/板面关单翻板-最小操作指引.md:12-14`（演员 `github-project-automation`，三单实测） | 触发面/执行体/写目标三重图外（专档 `:20` 仓内零写入点、`:24` repo 不可拦截） | 禁绝（板侧 Disable 或终态选项改造，操作指引 `:26` 起；验收判据 `:37` timeline 零翻板）＋收编（装配席 board_drift 对账：漂移记账→PAT 单点重写→仍漂移硬评论报警；env-check 探测项 WARN 登记） | 板侧=大哥；对账=装配席；探测=零号门 |
 | ② | I8-B 标题键控假 PAT 夹具 | `team.yml:419`（`I8_LIVE_B_INVALID_GH_TOKEN` 变量，ghp_ 前缀族哑值——只记名不转录）、`:418`（夹具注释）、`:429-432`（标题命中→export 换 token→echo→收尾 fi） | 执行条件图外（issue 标题是活验编排信号非门面输入）＋生产消费为零＋值住生产文本违反零值登记 | 禁绝三步：夹具仓化（对位在树 C 型夹具 `.github/workflows/i8-zero-escape-live-c-fixture.yml` 独立文件形制）→生产文本净化（删 `:418`/`:419`/`:429-432`）→活验断言改道探针；守卫负例常驻（生产 workflow 出现 `I8_LIVE_B` 或 PAT 前缀族即红） | lead 席默认删行（§2.4 表 2）＋大哥退役批；探针改道=验收席面。workflow 文本编辑是治理行为（走 wall-registry-change 通道），不在任何会话席门清单——recorder 门清单（零 workflow 编辑权）不承接本件 |
 | ③补 | probe 族与内联变体面 BYOM/凭证位点（件③的全树锚集扩展，非新增图外件） | `droid.yml:25`（Write BYOM settings，replica pattern）＋`:62`（FACTORY_API_KEY）、`droid-probe.yml:13`＋`:46`、`probe6.yml:10`＋`:44`——同形 BYOM 声明体（headers 键位×ci-key/cf-aig-authorization/apiKey）；内联变体面 `droid-probe2.yml`（`:15-17` env 注入＋`:37` 内联 settings.json 写位）与 `probe3.yml`（`:15`＋`:38-40` env 注入＋`:51/:60` 内联写位）；env-check.yml 注入面 `:82-86`/`:238-240`（件⑤分账）；I8 编排器 `i8-zero-escape-live-orchestrator.yml` 五组注入面（`:100-102`/`:182-184`/`:256-258`/`:308-310`/`:345-347`，含第六 secret `I8_TEAM_TRIGGER_PAT` 5 处）与 `i8-zero-escape-live-c-fixture.yml:41-42` 探针面 | 同件③三型：重复展开无登记＋无席位差异声明＋写文件位 `~/.factory/settings.json` 图外；硬规则⑨「全部凭证」全树口径下凭证收口面不因 workflow 文件归属（非领班席）而遗漏 | 收编随件③一并执行：11 声明体位点改 `write_byom_settings.py` 单行调用、内联变体面（droid-probe2/probe3）同批收口或登记禁改；对账判据 1 的位点扫描边界＝全生产 workflow 树（12 文件 82 行实测）；probe/I8 面凭证最小集随 §8 裁决项 3 一并呈裁 | 写板席（声明体）＋大哥（scope 裁定）＋caps-gate（对账，锚集=全树） |
-| ③ | BYOM 三件＋FACTORY_API_KEY 重复展开（全树入账） | 声明体位点 11 个＝team.yml 8 个「Write BYOM settings」步（`team.yml:117/:529/:1471/:1891/:2187/:2734/:3724/:4135`）＋`droid.yml:25`＋`droid-probe.yml:13`＋`probe6.yml:10`；FACTORY_API_KEY 独立注 team.yml 8 处（`:157/:568/:1512/:1927/:2220/:2768/:3760/:4169`）＋`droid.yml:62`/`droid-probe.yml:46`/`probe6.yml:44`；全树剩余展开位点（内联变体 droid-probe2/probe3、probe/probe4/probe5、env-check、I8 编排器＋c-fixture）一并入台账——全树口径：12 workflow 文件/6 secret 名/82 展开行实测 | 重复展开≠登记（多份平行配置零对账）＋无席位差异（四角色同拿三件）＋写文件位（`~/.factory/settings.json`）图外＋非领班生产/探针/I8 面同构位点游离于领班收口面之外（硬规则⑨「全部凭证」全树口径） | 收编：单点声明体 `write_byom_settings.py`（11 声明体位点改单行调用——team.yml 8 步按席收口，`droid.yml`/`droid-probe.yml`/`probe6.yml` 3 步同形收口）＋按席差异化 scope 矩阵（呈裁两条见 §8，probe/I8 族纳入裁定面）＋台账「1 条登记＋N 条消费锚」（§3.4，锚集边界=全生产 workflow 树） | 写板席（声明体）＋大哥（scope 裁定）＋caps-gate（对账） |
+| ③ | BYOM 三件＋FACTORY_API_KEY 重复展开（全树入账） | 声明体位点 11 个＝team.yml 8 个「Write BYOM settings」步（`team.yml:117/:529/:1477/:1897/:2193/:2740/:3736/:4147`）＋`droid.yml:25`＋`droid-probe.yml:13`＋`probe6.yml:10`；FACTORY_API_KEY 独立注 team.yml 8 处（`:157/:568/:1512/:1927/:2220/:2768/:3760/:4169`）＋`droid.yml:62`/`droid-probe.yml:46`/`probe6.yml:44`；全树剩余展开位点（内联变体 droid-probe2/probe3、probe/probe4/probe5、env-check、I8 编排器＋c-fixture）一并入台账——全树口径：12 workflow 文件/6 secret 名/82 展开行实测 | 重复展开≠登记（多份平行配置零对账）＋无席位差异（四角色同拿三件）＋写文件位（`~/.factory/settings.json`）图外＋非领班生产/探针/I8 面同构位点游离于领班收口面之外（硬规则⑨「全部凭证」全树口径） | 收编：单点声明体 `write_byom_settings.py`（11 声明体位点改单行调用——team.yml 8 步按席收口，`droid.yml`/`droid-probe.yml`/`probe6.yml` 3 步同形收口）＋按席差异化 scope 矩阵（呈裁两条见 §8，probe/I8 族纳入裁定面）＋台账「1 条登记＋N 条消费锚」（§3.4，锚集边界=全生产 workflow 树） | 写板席（声明体）＋大哥（scope 裁定）＋caps-gate（对账） |
 | ④ | verdict.json/md 顶层孤儿件 | mission 工作区顶层两件（非 repo 树、非 tracked；生成演员不在链内） | 位置孤儿（链上 verdict 有唯一语义与合法落点）＋生成演员未登记＋墙权威 pick 口径下的冒充风险 | 禁绝（清理，人工——本 mission 边界条款禁动）＋收编（recorder 席 verdict 合法落点白名单＋caps-gate 防复活负例：树内白名单外 verdict 落点即红；诚实边界：工作区顶层无 CI 执法点，人工巡检判据登记） | 写板席（命名空间）＋人工（清理） |
 | ⑤ | env-check 五 secrets 全量入环境 | `env-check.yml:82-86`（gate 步五注入 S_* 面）、`:238-240`（wall 步三件重复展开）、presence 布尔消费 `:155-163` 区段、板面探测 PAT 真消费 `:194-200`、`env_check_wall.py:65-67`（wall 步布尔重复取值） | wall 步重复展开（布尔与 gate 步重复）＋值在场暴露面未登记＋注入位点无对账 | 收编：wall 步归零（`env_check_wall.py` 改读 gate 步 tsv 继承，零 os.environ secret 读值）＋gate 步暴露面登记进台账＋位点对账守卫（`${{ secrets.* }}` 展开位点集合≠台账锚集即红） | 零号门＋写板席＋caps-gate |
 | ⑥ | memory/ 运行态图外会话面 | repo `memory/` untracked 运行态树＋`~/.memory-core/` hook 态根（memory-core 运行态，本 mission 不碰） | hook 进程图外运行＋会话记录不进墙不采认＋untracked 结构性图外 | 收编接口不收编运行：图外记录作死因佐证必须先入库转图内证据对象（§2.6 构造权单源）；全部席位门清单显式禁写 memory/；台账 `[[external_face]]` 登记 | 改计划席（输入面）＋写板席（入库规范）＋领班席（编排声明） |
@@ -272,7 +272,7 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 
 **原则**：任何门的执法通道不依赖被管进程配合。形制照抄引擎 run_lead.sh 终止序列（引擎仓 `src/infra_core/engine/droid_review/run_lead.sh:9-10` 头注原文「哨兵：lead-terminated.reason 先行（写哨兵 → SIGTERM 组 → 宽限 → SIGKILL）……哨兵在案 = findings 不采信（强制失败优先）」；实码 `:282` `kill -TERM "-$exec_pid"` 负 PID 组信号、`:286` `kill -KILL` 同形态）。
 
-**双进程形态**：每席 droid 会话必须经包装器（lead/validator/replan 现状已包装——`team.yml:202-204`/`:1534-1535`/`:2405-2406`；worker 收进=§2.5），包装器＋监督者双进程：会话启动即从门清单生成会话级配置（§2.5 三步），监督者持预算计时器与哨兵权。
+**双进程形态**：每席 droid 会话必须经包装器（lead/validator/replan 现状已包装——`team.yml:202-204`/`:1540-1541`/`:2411-2412`；worker 收进=§2.5），包装器＋监督者双进程：会话启动即从门清单生成会话级配置（§2.5 三步），监督者持预算计时器与哨兵权。
 
 **终止序列**（照抄，执法通道与被管进程解耦）：预算到期（T0）→写哨兵（`session-terminated.reason`，T1）→SIGTERM 进程组→宽限（目标态 10s，对位引擎 `run_lead.sh:55` LEAD_KILL_GRACE_SEC 默认）→SIGKILL 进程组（T2 进程组真死）。**哨兵在案＝该席产物不采信**（delta/verdict/plan-v2 一律强制失败优先）。进程组整组收=45B 孤儿拖管道形态的根除：组信号不挑进程，孤儿子进程随组终结。
 
@@ -291,7 +291,7 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 | worker | A 墙杀（裸跑 900s，exit 124/137 机器杀印）；B 落盘未遂（58-D hslconv 主型）；C 自崩 | delta 三字段机器分类（`write_worker_delta.py:45` classify_session_outcome；124/137→wall_killed）；补卷守卫四条件 ALL-of（`worker_salvage.py:13` docstring，fail-closed） | 部分 | 收进包装器＋体外执法（§2.5）；必死样本 SL-3 |
 | lead | 墙杀/计划残缺/越权写/门未过 | 包装器墙 patch＋stitch 退出码＋caps-gate `out-of-scope-write` | 部分（③无信号面——lead 会话写无机器守卫） | caps-gate 三探针；SL-1/SL-4b |
 | validator | 墙杀（协议致延迟落盘主型）/停滞/证据包破/判定残缺 | D-2 封章粘性（`salvage_verdict.py:45-47` D-2 seal 语义＋adoptable；粘性实码 `:121` sealed）＋红章判死（`validator_prompt_template.py:97` HARD RULE）＋manifest sha 门 | 部分（③缺席报警无 per-run 载体） | recorder_call_count 入墙＋缺席告警；SL-2 |
-| replan | 墙杀/**叙事违约**（脚本内置推断，四问题①）/落单违约/归责错位 | 死因只能取枚举＋证据强制（f1_rejected_machine_confirmed 只能由机器守卫记录构造）；钉子反转（r53c `:190-205` 现状钉子逐字断言→条件断言）；落单机器闸（`team.yml:2429-2431`） | 部分（②③缺口） | 钉子反转＋plan-v2 schema；SL-3b' |
+| replan | 墙杀/**叙事违约**（脚本内置推断，四问题①）/落单违约/归责错位 | 死因只能取枚举＋证据强制（f1_rejected_machine_confirmed 只能由机器守卫记录构造）；钉子反转（r53c `:190-205` 现状钉子逐字断言→条件断言）；落单机器闸（`team.yml:2429-2437`） | 部分（②③缺口） | 钉子反转＋plan-v2 schema；SL-3b' |
 | prep | 步级超时/merge 失败/守卫拒 | timeout 退出码 124＋git 退出码＋守卫四条件 | **有** | 守卫四条件接受失败矩阵测试（SL-5 倒影） |
 | assemble | pick 拒/板面写失败/翻板/收口残缺 | fail-closed pick（`team.yml:4454`）＋closeout 布尔（schema `:214`）＋board_drift 对账＋lint 收口断言 | 部分（③翻板无信号——板侧 blocked） | board_drift＋human_stop 消费门；SL-6/SL-7 |
 | recorder | **缺席**（逐件落盘缺席/承载会话死/封章缺席） | 包装器采样 recorder_call_count＋PARTIAL_NAME 落点存在性（`salvage_verdict.py:18`）＋sealed 粘性 | **无**（7 席唯一零信号席——四问题④正席） | 立席＋缺席即事件；SL-8a/RS-4 |
@@ -348,7 +348,7 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 
 四问题逐个「先钉死当年错误行为，再断言反转后的正确行为」，机制证据底座=锚件 2 §10：
 
-**四问题①（replan 虚构死因）→ RS-1**：当年钉子=`tests/test_replan_context_and_skipped_outcome_r53c.py:190-205`（逐字断言「F-1 检查拒绝」文案必现于 prompt；机制锚 `team.yml:2276` Round-53 fix 推断注释起、`:2282` branch_present 判定、`:2278-2279` 文案赋值——分支缺席被推断为死因，F-1 真实机器记录从不进 replan 输入面）。反转三段：①无证据不出文案（分支缺席＋无 origin=f1 证据→prompt 死因面呈现「未明」，F-1 文案 count==0）；②有证据才出文案（合法机器证据对象在场→文案恰一次，count==1 条件化）；③schema 面 cause 枚举＋`f1_rejected_machine_confirmed` 构造权校验。归责对位：attribution_reason 分支按 cause 枚举渲染（`:75`）。
+**四问题①（replan 虚构死因）→ RS-1**：当年钉子=`tests/test_replan_context_and_skipped_outcome_r53c.py:190-205`（逐字断言「F-1 检查拒绝」文案必现于 prompt；机制锚 `team.yml:2276` Round-53 fix 推断注释起、`:2282` branch_present 判定、`:2284-2285` 文案赋值——分支缺席被推断为死因，F-1 真实机器记录从不进 replan 输入面）。反转三段：①无证据不出文案（分支缺席＋无 origin=f1 证据→prompt 死因面呈现「未明」，F-1 文案 count==0）；②有证据才出文案（合法机器证据对象在场→文案恰一次，count==1 条件化）；③schema 面 cause 枚举＋`f1_rejected_machine_confirmed` 构造权校验。归责对位：attribution_reason 分支按 cause 枚举渲染（`:75`）。
 
 **四问题②（900s 墙不执法）→ RS-2**：当年=裸跑形态执法与会话同体（原 `team.yml:599`——历史锚；现行包装器调用 `:609`；45B 实测名义 900s 拖到 1800s job 墙；budgets lint 豁免 `lint_workflow_budgets.py:43-51`）。反转三段：①形态反转（BARE_DROID 探针零豁免）；②执法反转（SL-3 整组收＋延迟上界数字）；③预算反转（workflow 文本零 `900s` 字面量＋包装器读 `[seat.worker.budgets]` 对平）。第 3 层边界引用 §4 不可施工口径。
 
@@ -414,7 +414,7 @@ env-check 是零号门（非席位），其门清单随本稿总装单列如下�
 |---|---|---|---|
 | 1 | **多出的门逐条保留与否**（§2.4 表 8 项默认删门） | 各行现状锚见表 | 建议全数默认删（本稿立场）；任一项要保留须按 §2.4 呈裁口径单独呈裁（现状锚＋保留理由＋收窄执法设计＋判词） |
 | 2 | 板侧 Item closed 自动化处置（件①） | `docs/板面关单翻板-最小操作指引.md:26` 起（操作节）、`:37`（验收判据） | A=Disable 整条规则或删 Set Status 步；B=Set Status 目标改为「已验收」终态；「保留原样」不在可行集（与写板终态直接冲突，翻板实证）——建议 B（关单即终态，语义最贴链终态权威） |
-| 3 | BYOM 按席 scope 裁定两条＋非领班面凭证位去留（件③，全树口径） | 声明体位点 11 个：team.yml 8 位点 `:120/:531/:1474/:1894/:2189/:2736/:3727/:4137`＋`droid.yml:25`、`droid-probe.yml:13`、`probe6.yml:10`；内联变体面 `droid-probe2.yml:15-17`、`probe3.yml:15/:38-40`；I8 编排器五组注入面（含第 6 secret I8_TEAM_TRIGGER_PAT）；全树实测 12 文件/6 名/82 行 | ①validator 族 BYOM 三件最小集（尤其 `cf-aig-authorization`/`apiKey` 位对该席会话必要性）；②FACTORY_API_KEY 与 BYOM `apiKey` 位（GO_GITHUB_RUN_TOKEN）双轨冗余裁定——裁前保守登记现状全量（82 行全树锚），裁后收窄＋caps-gate 对账同步收紧；probe/I8 族（droid.yml/droid-probe*.yml/probe*.yml/i8-zero-escape-live-*）的凭证面去留随裁定一并处理 |
+| 3 | BYOM 按席 scope 裁定两条＋非领班面凭证位去留（件③，全树口径） | 声明体位点 11 个：team.yml 8 位点 `:120/:531/:1480/:1900/:2195/:2742/:3739/:4149`＋`droid.yml:25`、`droid-probe.yml:13`、`probe6.yml:10`；内联变体面 `droid-probe2.yml:15-17`、`probe3.yml:15/:38-40`；I8 编排器五组注入面（含第 6 secret I8_TEAM_TRIGGER_PAT）；全树实测 12 文件/6 名/82 行 | ①validator 族 BYOM 三件最小集（尤其 `cf-aig-authorization`/`apiKey` 位对该席会话必要性）；②FACTORY_API_KEY 与 BYOM `apiKey` 位（GO_GITHUB_RUN_TOKEN）双轨冗余裁定——裁前保守登记现状全量（82 行全树锚），裁后收窄＋caps-gate 对账同步收紧；probe/I8 族（droid.yml/droid-probe*.yml/probe*.yml/i8-zero-escape-live-*）的凭证面去留随裁定一并处理 |
 | 4 | I8-B 夹具退役批（件②收尾） | `team.yml:419`/`:418`/`:429-432`；假 PAT 变量台账条目⑦ | 探针改道+夹具仓化施工（lead 席默认删行落地，§2.4 表 2）后，回读验证（哑值打不开）→revoked→dangling 表；退役批时点大哥定 |
 | 5 | verdict.json/md 顶层孤儿件清理（件④） | mission 工作区顶层两件（非 repo 树；本 mission 边界条款禁动） | 移入证据档案面或删除（人工一次）；防复活负例施工后常驻 |
 | 6 | secrets 名单对账载体（§3.4 判据 5） | 在役 repo secrets=5＋备用无消费件 CI_KEY 一件（gh secret list 六名口径 2026-11-28 实测，CI_KEY 零消费=zombie 轨备考；CI 内 github.token 无列名单权限；全树台账口径 6 名 82 行） | a=季度人工 `gh secret list` 对账留痕；b=PROJECTS_STATE_PAT 权限实测后若具 admin 读面则机器对账——建议先 a 后实测定 b；CI_KEY 退役或回役随装配盘点批裁定 |

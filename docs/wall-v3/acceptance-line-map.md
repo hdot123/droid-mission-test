@@ -345,10 +345,10 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 - **SL-14（assemble 板面写单点性违例——经非 project_state_write 路径写板面→token-scope-violation 红；round-6 补齐，四轮漏 probe 收口）**：
   - **注入**：workflow 文本夹具给 assemble 步新增非 `project_state_write.py` 调用面的板面写路径——两变体：①`gh project item-edit --status` 直写（gh CLI 绕过单点脚本）；②其他 automation 通道（例：注入 `gh api /projects/columns/...` REST 直调或第三方 automation 面调用行）。
   - **执法体**：caps-gate 文本断言层（assemble 步板面写调用面 × 门清单 artifacts/authorization 登记集比对——`token-scope-violation` 判词：写板面=PROJECTS_STATE_PAT 专属能力，单点=`team.yml:4475` project_state_write 调用，未走该调用面的写路径即违例）。
-  - **断言**：两变体注入各自必红（判词点名：assemble×板面写非单点路径）；现状树对照绿（现状 assemble 写板仅 `:4463` 单点，守卫不冤枉现状）。
+  - **断言**：两变体注入各自必红（判词点名：assemble×板面写非单点路径）；现状树对照绿（现状 assemble 写板仅 `:4475` 单点，守卫不冤枉现状）。
   - **判据载体**：caps-gate 退出码＋判词输出。
   - **与 SL-4 族/SL-13e 的分工**：SL-4 族钉「越权席位拿 PAT」（谁写），SL-13e 钉「切片不可采认即零写」（何时写），本样本钉「写路径单点」（怎么写）——三样本分立命名、注入面与断言各自独立，不共用编号。
-  - **在树先例**：写板调用单点=`team.yml:4465/:4463`（PAT 注入与 project_state_write 调用，Ledger ⑤consumes 同锚）；翻板演员专档 `docs/板面关单翻板-最小操作指引.md` 佐证板面存在多条非单点写路径（板侧 automation 面）。
+  - **在树先例**：写板调用单点=`team.yml:4465/:4475`（PAT 注入与 project_state_write 调用，Ledger ⑤consumes 同锚）；翻板演员专档 `docs/板面关单翻板-最小操作指引.md` 佐证板面存在多条非单点写路径（板侧 automation 面）。
 
 ---
 
@@ -378,7 +378,7 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 | INV-2 | verdict-partial 首步落盘（逐件纪律的机器面） | 落点存在性（PARTIAL_NAME，`salvage_verdict.py:18`） | 首步窗口 | 告警＋G-3 登记维度缺失标记 |
 | INV-3 | sealed 封章在窗口内达成 | adoptable 判据（`:45-47`） | droid_wall_sec＋adopt_reserve_sec | 不采认＋round 重验＋告警 |
 | INV-4 | worker-delta 每 pid 恰一条 | merge 面并集对账（`team.yml:902`） | workers-wall-merge 窗口 | 缺件路径＋缺席告警 |
-| INV-5 | plan-v2 落单（should_replan=true 时） | 落单步产物存在性（`team.yml:2429-2431` 面） | replan budgets 窗口 | 告警＋链终态 failure |
+| INV-5 | plan-v2 落单（should_replan=true 时） | 落单步产物存在性（`team.yml:2429-2437` 面） | replan budgets 窗口 | 告警＋链终态 failure |
 | INV-6 | final_status_card patch | 墙 closeout 切片 | assemble 窗口 | lint 红＋v3.0 告警 |
 | INV-7 | evidence.tar.gz manifest 齐 | validate manifest sha 门（锚件 2 §3 入口面） | prep→validate 交接窗口 | sha 门拒＋告警 |
 
@@ -398,7 +398,7 @@ fake-droid（tests/fixtures/wall-v3/fake_droid.py，目标态）
 ### RS-1 replan 虚构死因钉子反转样本（四问题①）
 
 
-- **当年错误行为的钉子**：`tests/test_replan_context_and_skipped_outcome_r53c.py:190-205`——断言「F-1 检查拒绝」文案**必须逐字出现**于 replan prompt（分支缺席即推断 F-1 拒绝，无机器佐证；机制锚 `team.yml:2276` 起推断注释、`:2278-2279` 文案赋值，锚件 2 §10-①）。
+- **当年错误行为的钉子**：`tests/test_replan_context_and_skipped_outcome_r53c.py:190-205`——断言「F-1 检查拒绝」文案**必须逐字出现**于 replan prompt（分支缺席即推断 F-1 拒绝，无机器佐证；机制锚 `team.yml:2276` 起推断注释、`:2284-2285` 文案赋值，锚件 2 §10-①）。
 - **反转断言（三段，handoff-schemas §9.2 同批施工）**：
   1. **无证据不出文案**：分支缺席＋无 origin=f1 机器证据 → prompt 死因面呈现「未明（无机器证据）」，F-1 文案零出现（反转 :201-:202 逐字断言为 count==0 条件断言）。
   2. **有证据才出文案**：构造合法机器证据对象（origin=f1 的 machine_guard_record，F-1 拒绝事件发生时登记）→ prompt 含 F-1 文案且恰好一次（:205 count==1 断言保留但条件化——文案从「无条件推断」变「机器证实才可说」）。

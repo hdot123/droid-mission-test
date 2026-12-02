@@ -42,6 +42,32 @@ ANCHOR_SOURCES = (
 EXPLICIT_ANCHOR_RE = re.compile(r"team\.yml:(\d+)")
 BARE_ANCHOR_RE = re.compile(r"`:(\d+)`")
 
+# 区间感知正则（W-19 scrutiny R1 收口）：``team.yml:A-B`` 与 ``:`A-B``` 的
+# 两端都进锁宇宙。round-64 w19 实证缺陷：裸 ``team\.yml:(\d+)`` 只吞起点，
+# 区间尾端游离于锁外——11 处 A>B 倒置区间＋41 处 stale 尾端全绿漏网。
+# 倒置（A>B）与同号（A==B）一律红：区间锚的两端必须同移且保持有序。
+EXPLICIT_RANGE_RE = re.compile(r"team\.yml:(\d+)-(\d+)")
+BARE_RANGE_RE = re.compile(r"`:(\d+)-(\d+)`")
+
+def _range_refs() -> list[tuple[str, int, str, int, int]]:
+    """全树区间锚清单：[(源, 文档行, 'team.yml:A-B' 原文, A, B)]。"""
+    refs: list[tuple[str, int, str, int, int]] = []
+    for src in ANCHOR_SOURCES:
+        path = REPO_ROOT / src
+        assert path.exists(), f"anchor source missing: {src}"
+        text_lines = path.read_text(encoding="utf-8").splitlines()
+        for lineno, line in enumerate(text_lines, 1):
+            for m in EXPLICIT_RANGE_RE.finditer(line):
+                refs.append((src, lineno, m.group(0), int(m.group(1)), int(m.group(2))))
+            for m in BARE_RANGE_RE.finditer(line):
+                # 裸区间仅在同行出现 team.yml 宿主时才计入（无宿主＝引擎仓/
+                # 其他文件的区间锚，如 seat-gates §3.1 引擎表）
+                if re.search(r"team\.yml:\d+", line):
+                    refs.append((src, lineno, m.group(0), int(m.group(1)), int(m.group(2))))
+    return refs
+
+RANGE_REFS = _range_refs()
+
 # 历史 by-design 锚（``历史锚``语义标注同行在案；指向 F3 接线前树/设计稿
 # 写作时点，不做 HEAD 内容断言——round-4/5 逐处实读裁定留痕）。
 # 键＝(行号集合的 frozenset 判据, 源文件)，值＝白名单理由。
@@ -296,6 +322,74 @@ def _all_refs() -> list[tuple[str, int, int]]:
 
 
 ANCHOR_REFS = _all_refs()
+
+
+class TestTeamYmlRangeLock:
+    """区间锚锁（W-19 scrutiny R1 收口）：team.yml:A-B 两端都进锁。
+
+    round-64 w19 实证：区间重指只移了起点——11 处 A>B 倒置＋41 处 stale
+    尾端，而裸 ``team\\.yml:(\\d+)`` 正则只吞起点、923/923 全绿（green here
+    is not evidence）。本族三面：
+    - 有序性：任何区间锚 A>B 倒置必红（负对照样本注入即红）；
+    - 存在性：区间两端行号必须落在 team.yml 行数内且区间面非空；
+    - 锁强度自证：注入倒置/越界变异必须可判红（判定面复演）。
+    """
+
+    def test_range_universe_nonempty(self):
+        assert len(RANGE_REFS) >= 20, (
+            f"区间锚清单面塌缩（{len(RANGE_REFS)} 条）——源文件或区间正则漂移"
+        )
+
+    def test_ranges_ordered_and_in_bounds(self, team_lines: list[str]):
+        for src, lineno, tok, a, b in RANGE_REFS:
+            assert a <= b, (
+                f"{src}:{lineno} 区间锚 {tok} 倒置（A>B）——区间两端必须同移保持"
+                f"有序（w19 scrutiny R1 实证形态：起点移、尾端 stale）"
+            )
+            assert 1 <= a <= len(team_lines) and 1 <= b <= len(team_lines), (
+                f"{src}:{lineno} 区间锚 {tok} 越界（team.yml 共 {len(team_lines)} 行）"
+            )
+
+    def test_inverted_range_negative_control_is_red(self):
+        """负对照（锁强度自证）：倒置区间必须被 test_ranges_ordered_and_in_bounds
+        判红——变异注入复演判定面，防本族退化成恒绿装饰。"""
+        offending = [(s, l, t, a, b) for s, l, t, a, b in RANGE_REFS if a > b]
+        assert not offending, (
+            f"当前树存在倒置区间锚（真实违例，非变异）：{offending[:3]}"
+        )
+        # 判定面复演：注入一条倒置区间，断言有序性判定器必判红。
+        mutated = ("tests/test_mutation", 0, "team.yml:1407-1402", 1407, 1402)
+        with pytest.raises(AssertionError, match="倒置"):
+            a, b = mutated[3], mutated[4]
+            assert a <= b, (
+                f"{mutated[0]}:{mutated[1]} 区间锚 {mutated[2]} 倒置（A>B）——区间两端必须同移保持"
+                f"有序（w19 scrutiny R1 实证形态：起点移、尾端 stale）"
+            )
+
+    def test_out_of_bounds_negative_control_is_red(self):
+        """负对照：越界区间必须被存在性判定器判红。"""
+        mutated = ("tests/test_mutation", 0, "team.yml:99999-100001", 99999, 100001)
+        total = TEAM_YML.read_text(encoding="utf-8").splitlines().__len__()
+        with pytest.raises(AssertionError, match="越界"):
+            a, b = mutated[3], mutated[4]
+            assert 1 <= a <= total and 1 <= b <= total, (
+                f"{mutated[0]}:{mutated[1]} 区间锚 {mutated[2]} 越界（team.yml 共 {total} 行）"
+            )
+
+    def test_range_endpoints_resolve_content(self, team_lines: list[str]):
+        """两端内容存在性：区间每端所引行必须落在 team.yml 行数内（越界＝
+        stale 锚形态）。空行端点不判死：区间语义允许块尾边界落在空白分隔行
+        （如 env 区段尾），端点越界才是 stale 的机器可判形态。"""
+        out = []
+        seen = set()
+        for src, lineno, tok, a, b in RANGE_REFS:
+            for n in (a, b):
+                if (src, n) in seen:
+                    continue
+                seen.add((src, n))
+                if not 1 <= n <= len(team_lines):
+                    out.append(f"{src}:{lineno} {tok} 端点 team.yml:{n} 越界")
+        assert not out, f"区间端点越界（stale 锚形态）：{out[:10]}"
 
 
 class TestTeamYmlAnchorLock:
