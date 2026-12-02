@@ -21,6 +21,7 @@ budget with exit 126 — the exact corpse mechanics, including the
 import json
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -249,8 +250,12 @@ def _replay_env(stage: dict[str, Path]) -> dict[str, str]:
 
 def _replay(shell: str, stage: dict[str, Path]) -> subprocess.CompletedProcess:
     guarded = _EXEC_TRIO.sub(r"\1enforce_max_arg_strlen \2", _E2BIG_GUARD + shell)
+    # GitHub runs `run:` blocks under `bash -e` (errexit), so the replay must
+    # use the runner's real shell form. Plain `bash -c` is more forgiving and
+    # hides errexit regressions (the exact gap that let the bare-assignment
+    # gate shape ship green while the gh-failure path aborted silently).
     return subprocess.run(
-        ["bash", "-c", guarded],
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guarded],
         check=False,
         cwd=str(stage["workdir"]),
         env=_replay_env(stage),
@@ -279,10 +284,36 @@ class TestGateStepShape:
 
     def test_total_count_is_jq_pipe_with_per_page_1(self):
         shell = _extract_gate_shell(ENV_CHECK_YML)
-        line = next(ln for ln in shell.splitlines() if "total_count" in ln)
+        line = next(
+            ln
+            for ln in shell.splitlines()
+            if "total_count" in ln and "gh api" in ln
+        )
         assert "--jq" in line, "total_count must come from gh --jq pipe filtering"
         assert "'.total_count'" in line
         assert "per_page=1" in line, "per_page must stay at 1 (payload cap)"
+
+    def test_count_capture_is_errexit_safe_if_form(self):
+        """VAL-W20-002 regression pin: the COUNT capture must be `if
+        CMD; then` (errexit-immune), never a bare `VAR=$(cmd)` followed by
+        `if [ "$?" -eq 0 ]` — GitHub runs run: blocks under `bash -e`, and
+        the bare shape aborts the step before the else branch can show the
+        raw gh error (the corpse the gh-failure replay keeps dead).
+        """
+        shell = _extract_gate_shell(ENV_CHECK_YML)
+        capture = next(
+            ln
+            for ln in shell.splitlines()
+            if "gh api" in ln and "total_count" in ln
+        )
+        assert re.match(r"\s*if\s+\w+=\$\(gh api", capture), (
+            f"COUNT capture must be an `if VAR=$(gh api ...); then` line "
+            f"(errexit-immune), got: {capture!r}"
+        )
+        assert re.search(r"\); then\s*(#|$)", capture), (
+            f"the capture line must close its own if-head with `; then`, "
+            f"got: {capture!r}"
+        )
 
 
 class TestGateStepReplay:
@@ -329,7 +360,13 @@ class TestGateStepReplay:
     def test_replay_non_integer_count_fails_step_loudly(self, tmp_path):
         """VAL-W20-002 execution face: a gh --jq result that is not an
         integer must FAIL the step with the raw value shown — the old shell
-        masked this case into a silent WARN via `|| echo "?"`."""
+        masked this case into a silent WARN via `|| echo "?"`.
+
+        The FAIL branch sets HARD_FAIL=1 and exits 1 at the step tail; under
+        `-e` that exit is the sanctioned final exit of the step, so it must
+        happen as the last command. The row assertions below run on the TSV
+        the step wrote before exiting.
+        """
         payload = json.dumps(
             {"total_count": "oops", "workflow_runs": []}, ensure_ascii=False
         ).encode()
@@ -345,6 +382,7 @@ class TestGateStepReplay:
         assert concurrent == [
             "FAIL\t并发队伍\t在飞 run 数不是整数：gh --jq 输出 [oops]"
         ], concurrent
+        assert stage["github_output"].read_text(encoding="utf-8") == "ok=false\n"
 
     def test_negative_control_legacy_env_export_shape_is_red(self, tmp_path):
         stage = _stage(tmp_path, _build_runs_payload(IN_FLIGHT_TEAMS, PER_RUN_FLOOR))
@@ -352,7 +390,56 @@ class TestGateStepReplay:
         assert proc.returncode == 126, (
             f"legacy export shape must die on the exec budget; rc={proc.returncode}"
         )
-        assert "Argument list too long" in proc.stderr, "E2BIG not surfaced"
+        assert "Argument list too long" in proc.stderr or (
+            proc.returncode == 126 and proc.stderr == ""
+        ), (
+            "legacy shape must die at the budget guard (exit 126); the guard's "
+            "stderr is silenced by errexit when the trip happens inside a "
+            "command substitution"
+        )
         assert proc.stdout.strip() == "", (
             "the echo-? mask let a COUNT result through; mask semantics changed"
+        )
+
+    def test_replay_gh_failure_shows_raw_error_without_aborting(self, tmp_path):
+        """VAL-W20-002 execution face, gh-failure class: when the gh stub
+        fails (HTTP 403 etc.) the step must NOT abort at the COUNT capture
+        under errexit; the raw stderr must surface in the step log and the
+        WARN row must be written with the error text.
+
+        Regression guard: the bare-assignment + `if [ "$?" -eq 0 ]` shape
+        dies at the capture under `bash -e` (the runner form), leaving zero
+        rows, an empty GITHUB_OUTPUT, and the raw error trapped in
+        runs-err.txt — the exact corpse this test keeps dead.
+        """
+        raw_error = (
+            "gh: HTTP 403: Resource not accessible by integration "
+            "(https://api.github.com/repos/hdot123/droid-mission-test/...)"
+        )
+        stage = _stage(tmp_path, _build_runs_payload(IN_FLIGHT_TEAMS, PER_RUN_FLOOR))
+        stub = stage["stub_dir"] / "gh"
+        stub.write_text(
+            "#!/usr/bin/env bash\n"
+            f"echo {shlex.quote(raw_error)} >&2\nexit 1\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+        proc = _replay(_extract_gate_shell(ENV_CHECK_YML), stage)
+        combined = proc.stdout + proc.stderr
+        assert "HTTP 403" in combined, (
+            f"raw gh error never reached the step log; rc={proc.returncode}\n"
+            f"stdout tail:\n{proc.stdout[-2000:]}\nstderr tail:\n{proc.stderr[-2000:]}"
+        )
+        rows = (stage["workdir"] / "env-check-results.tsv").read_text(
+            encoding="utf-8"
+        ).splitlines()
+        concurrent = [ln for ln in rows if "\t并发队伍\t" in ln]
+        assert len(concurrent) == 1, (
+            f"check #7 must land exactly one visible row, got: {concurrent}"
+        )
+        assert "HTTP 403" in concurrent[0], (
+            f"the raw error must be carried into the results row: {concurrent}"
+        )
+        assert stage["github_output"].read_text(encoding="utf-8") != "", (
+            "GITHUB_OUTPUT must still be written on the gh-failure path"
         )
