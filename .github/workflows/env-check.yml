@@ -132,10 +132,10 @@ jobs:
 
           # 3. Repo Actions settings: default workflow permissions + PR creation switch
           if API_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/permissions/workflow" 2> api-err.txt); then
-            export API_JSON
+            printf '%s' "$API_JSON" > api-permissions.json  # W-20: JSON never enters env (E2BIG-safe file channel)
             python3 - <<'PY' >> "$RESULTS"
-          import json, os
-          d = json.loads(os.environ["API_JSON"])
+          import json
+          d = json.load(open("api-permissions.json"))
           default_perm = d.get("default_workflow_permissions")
           if default_perm == "write":
               print("PASS\t仓库设置\t默认工作流权限 = write")
@@ -211,11 +211,11 @@ jobs:
           fi
 
           # 7. Another team already in flight on this repo?
-          if RUNS_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/team.yml/runs?status=in_progress&per_page=20" 2> runs-err.txt); then
-            export RUNS_JSON
-            COUNT=$(python3 -c "import json,os; print(json.loads(os.environ['RUNS_JSON']).get('total_count', 0))" 2>/dev/null || echo "?")
-            if [ "$COUNT" = "?" ]; then
-              add WARN "并发队伍" "在飞 run 数解析失败，未核查"
+          # W-20: --jq pipe filter, JSON never enters env; total_count invariant to per_page. Capture-if form (not bare assignment + $?) so a gh failure stays errexit-immune and the else branch can surface the raw error under bash -e.
+          if COUNT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/team.yml/runs?status=in_progress&per_page=1" --jq '.total_count' 2> runs-err.txt); then
+            if ! expr "$COUNT" : '[0-9][0-9]*$' > /dev/null; then
+              add FAIL "并发队伍" "在飞 run 数不是整数：gh --jq 输出 [$COUNT]"
+              HARD_FAIL=1
             elif [ "$COUNT" -gt 1 ]; then
               add WARN "并发队伍" "已有 $COUNT 条 team run 在飞；同工单由 team workflow 的 concurrency 分组排队，不同工单请人工确认"
             else
