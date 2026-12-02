@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 from budget_resolve import adopt_session_completion_status
-from foreman_run_lib import deep_merge, load_wall, save_wall
+from foreman_run_lib import deep_merge, load_wall, save_wall, verdict_artifact_dir
 from marker_verdict import MARKER_NAME, marker_red_detail, marker_verdict_red
 from salvage_assemble import assemble_assembled_draft
 from salvage_verdict import read_salvage
@@ -227,7 +227,7 @@ def _recover_salvage(
     if salvage:
         verdict["salvaged_from"] = "verdict-partial.json"
         verdict["salvaged_count"] = salvage["analyzed_count"]
-    Path("verdict.json").write_text(
+    (verdict_artifact_dir() / "verdict.json").write_text(
         json.dumps(verdict, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     md_lines = [
@@ -248,7 +248,7 @@ def _recover_salvage(
                 f"- `{c['process']}`：{c.get('summary', '')}（证据：{c.get('evidence', '')}）"
             )
     md_lines.append("\n总判定：**fail**（采认失败；已回收结论仅供参考，不构成 pass）")
-    Path("verdict.md").write_text("\n".join(md_lines), encoding="utf-8")
+    (verdict_artifact_dir() / "verdict.md").write_text("\n".join(md_lines), encoding="utf-8")
 
 
 def _draft_is_intact(draft_path: Path, judgeable: list) -> bool:
@@ -463,7 +463,7 @@ def adopt(
                         verdict["salvage_assembled"] = True
                     if reds:
                         verdict["machine_gates"] = reds
-                    Path("verdict.json").write_text(
+                    (verdict_artifact_dir() / "verdict.json").write_text(
                         json.dumps(verdict, ensure_ascii=False, indent=2) + "\n",
                         encoding="utf-8",
                     )
@@ -491,21 +491,21 @@ def adopt(
                                 f"- `{c['process']}`：{c.get('summary', '')}（证据：{c.get('evidence', '')}）"
                             )
                     md_lines.append(f"\n总判定：**{overall}**")
-                    Path("verdict.md").write_text("\n".join(md_lines), encoding="utf-8")
+                    (verdict_artifact_dir() / "verdict.md").write_text("\n".join(md_lines), encoding="utf-8")
     except Exception as exc:
         adoption_status = "failed"
         adoption_error = adoption_error or "droid_step_failed"
         err = detect_droid_failure(work_dir)
         if err:
             adoption_error = err
-        if not Path("verdict.json").exists():
+        if not (verdict_artifact_dir() / "verdict.json").exists():
             try:
                 plan = json.loads(plan_path.read_text(encoding="utf-8"))
                 blocked = json.loads(blocked_path.read_text()) if blocked_path.exists() else {}
                 _recover_salvage(work_dir, plan, blocked, adoption_error, round_num)
             except Exception:
                 pass
-        if not Path("verdict.json").exists():
+        if not (verdict_artifact_dir() / "verdict.json").exists():
             verdict = {
                 "overall": "fail",
                 "pytest_exit": None,
@@ -516,14 +516,14 @@ def adopt(
                 "adoption_detail": str(exc)[:500],
                 "verdict_schema_version": "foreman-run.v1",
             }
-            Path("verdict.json").write_text(
+            (verdict_artifact_dir() / "verdict.json").write_text(
                 json.dumps(verdict, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
             )
-        Path("verdict.md").write_text(
+        (verdict_artifact_dir() / "verdict.md").write_text(
             f"## 采认失败\n\n`{adoption_error}`\n", encoding="utf-8"
         )
 
-    complete = adoption_status == "ok" and Path("verdict.json").exists()
+    complete = adoption_status == "ok" and (verdict_artifact_dir() / "verdict.json").exists()
     missing = [] if complete else ["verdict.json", "verdict.md"]
     patch = {
         "validation": {
