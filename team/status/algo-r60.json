@@ -1,0 +1,21 @@
+{
+  "id": "algo-r60",
+  "title": "实现 src/algo_r60.py 三件（n_queens／min_coins／is_armstrong）与 tests/test_algo_r60.py",
+  "state": "done",
+  "files": [
+    "src/algo_r60.py",
+    "tests/test_algo_r60.py",
+    "team/handoffs/algo-r60.md",
+    "team/status/algo-r60.json"
+  ],
+  "checks": [
+    {
+      "command": "python3 -m pytest tests/test_algo_r60.py -q",
+      "result": "25 passed (exit 0)"
+    },
+    {
+      "command": "python3 -m pytest tests/ -q",
+      "result": "1697 passed, 58 skipped in 38.11s (exit 0)"
+    }
+  ]
+}
