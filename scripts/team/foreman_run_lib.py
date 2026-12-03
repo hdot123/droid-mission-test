@@ -304,3 +304,19 @@ def merge_worker_slice(wall: dict[str, Any], pid: str, job_result: str) -> dict[
 def prep_should_run(wall: dict[str, Any]) -> bool:
     workers = wall.get("workers") or {}
     return len(workers.get("completed_pids") or []) > 0
+
+
+# SWEEP: explicit landing directory for verdict.json/verdict.md. Mirrors the
+# W-19 session_config_dir() shape: injected directory first, cwd fallback for
+# legacy callers. CI deliberately leaves the variable unset — checkout root is
+# the verdict artifact upload root, so the fallback IS the contract there.
+VERDICT_DIR_ENV = "FOREMAN_VERDICT_DIR"
+
+
+def verdict_artifact_dir() -> Path:
+    injected = os.environ.get(VERDICT_DIR_ENV, "").strip()
+    if injected:
+        directory = Path(injected)
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
+    return Path.cwd()

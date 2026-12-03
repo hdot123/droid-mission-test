@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from budget_resolve import adopt_reserve_sec
-from foreman_run_lib import load_wall
+from foreman_run_lib import load_wall, verdict_artifact_dir
 
 ADOPT_KILL_AFTER_SEC = 10
 
@@ -63,7 +63,7 @@ def run_adopt(
     proc = subprocess.run(cmd, env={**os.environ, "PYTHONPATH": os.environ.get("PYTHONPATH", "scripts/team")})
     if proc.returncode != 0:
         return proc.returncode
-    verdict_path = Path("verdict.json")
+    verdict_path = verdict_artifact_dir() / "verdict.json"
     if not verdict_path.is_file():
         return proc.returncode
     if github_output:
