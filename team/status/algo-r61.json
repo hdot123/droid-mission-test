@@ -1,0 +1,21 @@
+{
+  "id": "algo-r61",
+  "title": "Implement rainwater/tictactoe/missingnum widgets in src/algo_r61.py with tests",
+  "state": "done",
+  "files": [
+    "src/algo_r61.py",
+    "tests/test_algo_r61.py",
+    "team/handoffs/algo-r61.md",
+    "team/status/algo-r61.json"
+  ],
+  "checks": [
+    {
+      "command": "python3 -m pytest tests/test_algo_r61.py -q",
+      "result": "passed (24 passed in 0.02s)"
+    },
+    {
+      "command": "python3 -m pytest tests/ -q",
+      "result": "passed (1772 passed, 58 skipped in 39.26s)"
+    }
+  ]
+}
