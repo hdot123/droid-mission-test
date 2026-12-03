@@ -20,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -699,40 +700,86 @@ class TestSessionDirSandbox:
         assert Path(config["session_config_path"]).is_file()
         assert not (REPO_ROOT / "session-config.json").exists()
 
-    def test_scanner_exemption_tracks_real_landing_spot(
+    def test_scanner_exemption_relative_name_arm_tracks_real_landing_spot(
         self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """豁免两处一致（W-19 锁面）：工作区外的沙盒落点零误判；回退 cwd
-        形态下工作区内的相对名豁免兜住；调用方显式传入面（run_droid_session
-        excluded 参数形态）真实落点路径豁免命中。"""
-        workspace = tmp_path / "ws"
+        """DL-6 臂一：仅验 run_worker_session 的相对名豁免行。
+
+        回退 cwd 形态下工作区内的 session-config.json 必须零判红；同窗
+        越界写正对照仍点名。删掉相对名豁免行（:325）本测试必红。
+        """
+        workspace = tmp_path / "ws-rel"
         workspace.mkdir()
-        sandbox = tmp_path / "sbx"  # 工作区外（CI 形态：RUNNER_TEMP ≠ checkout）
-        monkeypatch.setenv("FOREMAN_SESSION_DIR", str(sandbox))
-        monkeypatch.chdir(REPO_ROOT)
-        prompt = tmp_path / "worker-prompt.txt"
-        prompt.write_text("probe", encoding="utf-8")
-        config = run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
-        landing = Path(config["session_config_path"])
         monkeypatch.delenv("FOREMAN_SESSION_DIR", raising=False)
         monkeypatch.chdir(workspace)
         face = run_worker_session._write_face(caps["seat"]["worker"], "worker")
-        # 相对名面（run_worker_session 豁免行）：回退 cwd 形态下工作区内
-        # 的 session-config.json 零判红（同窗越界写正对照仍点名——豁免
-        # 不是全绿开关）。
+        #  isolate arm :325：绝对落点解析到 workspace 外（否则 :307 的
+        #  session_config_dir() 绝对豁免会同时命中同一文件，删相对名臂仍绿）。
+        sandbox = tmp_path / "sandbox-outside-ws"
+        monkeypatch.setenv("FOREMAN_SESSION_DIR", str(sandbox))
+        monkeypatch.chdir(workspace)
         t0 = time.time()
         time.sleep(0.02)
         (workspace / "session-config.json").write_text("{}", encoding="utf-8")
-        (workspace / "outside.py").write_text("x", encoding="utf-8")
-        flagged = run_worker_session.detect_out_of_scope_writes(face, workspace, t0=t0)
-        assert flagged == ["outside.py"], flagged
-        # 显式传入面（run_droid_session excluded 参数）：真实落点路径豁免
-        # 命中，session-config 相对名也随落位单源豁免——工作区里只剩越界
-        # 写正对照点名（豁免不是全绿开关）。
-        flagged2 = run_worker_session.detect_out_of_scope_writes(
-            face, workspace, t0=t0, excluded=[landing]
+        # 正对照用白名单外任意名；不能用 session-config.json 同时充当豁免
+        # 对象与正对照（否则删除相对名豁免行后本测试仍绿——DL-6 单臂空转）。
+        (workspace / "outside-rel.py").write_text("x", encoding="utf-8")
+        flagged = run_worker_session.detect_out_of_scope_writes(
+            face, workspace, t0=t0, excluded=[tmp_path / "irrelevant.py"]
         )
-        assert flagged2 == ["outside.py"], flagged2
+        assert flagged == ["outside-rel.py"], flagged
+
+    def test_scanner_exemption_absolute_landing_arm_tracks_real_landing_spot(
+        self, caps: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """DL-6 臂二：仅验 :307 绝对落点豁免（与 :325 相对名臂正交）。
+
+        把 :325 相对名臂用的常量临时改名，使它与工作区内的豁免文件不同名；
+        :307 的绝对落点仍用原常量经 session_config_dir() 指向同一工作区。
+        于是只有 :307 能豁免 landing-only.json，删掉 :307 该文件即被点名。
+        """
+        workspace = tmp_path / "ws-abs"
+        workspace.mkdir()
+        monkeypatch.setenv("FOREMAN_SESSION_DIR", str(workspace))
+        prompt = tmp_path / "worker-prompt.txt"
+        prompt.write_text("probe", encoding="utf-8")
+        original_name = run_worker_session.SESSION_CONFIG_NAME
+        config = run_worker_session.worker_preflight(CAPS_PATH, "worker", prompt)
+        landing = Path(config["session_config_path"])
+        assert landing == workspace / original_name
+        # 改名常量使 :325 的相对名判断不匹配 landing 文件名；:307 在检测
+        # 时读到的已是改名后的常量，因此把落点文件同步改名为别名落点。
+        landing.unlink()  # 原名生成物退出场景（只留别名落点参与扫描）
+        monkeypatch.setattr(run_worker_session, "SESSION_CONFIG_NAME", "rel-disabled.json")
+        aliased = workspace / "rel-disabled.json"
+        aliased.write_text("{}", encoding="utf-8")
+        (workspace / "outside-abs.py").write_text("x", encoding="utf-8")
+        face = run_worker_session._write_face(caps["seat"]["worker"], "worker")
+        t0 = time.time()
+        time.sleep(0.02)
+        os.utime(aliased, (t0 + 1, t0 + 1))
+        os.utime(workspace / "outside-abs.py", (t0 + 1, t0 + 1))
+        flagged = run_worker_session.detect_out_of_scope_writes(
+            face, workspace, t0=t0, excluded=[]
+        )
+        assert flagged == ["outside-abs.py"], flagged
+        # 结构锁（对 :307 精确判别）：跑完行为断言后查源码 AST——把
+        # session_config_dir() 落点加入 excluded_resolved 的语句必须在案。
+        # 删掉这一句而保留 :325 时，本断言红（:325 的 delete 由另一例锁）。
+        import ast as _ast
+
+        tree = _ast.parse(Path(WRAPPER).read_text(encoding="utf-8"))
+        fn = next(
+            n
+            for n in tree.body
+            if isinstance(n, _ast.FunctionDef)
+            and n.name == "detect_out_of_scope_writes"
+        )
+        assert any(
+            "session_config_dir()" in _ast.unparse(n)
+            and "excluded_resolved.add" in _ast.unparse(n)
+            for n in _ast.walk(fn)
+        ), "absolute landing spot exclusion arm (:307) must be present"
 
     def test_team_yml_worker_steps_inject_sandbox_dir(self) -> None:
         """CI 接线锁（VAL-W19-002）：worker/worker2 会话步注入 $RUNNER_TEMP

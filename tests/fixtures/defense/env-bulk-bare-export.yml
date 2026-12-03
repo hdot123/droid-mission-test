@@ -1,0 +1,16 @@
+name: defense-lines negative control (E2BIG / bare export)
+
+# M2 VAL-DEF-002 negative control only — never wired into a live workflow.
+# Deliberately violates the bare-export arm of the env-volume gate (W-20
+# corpse shape: `export RUNS_JSON` with no bounded channel).
+on: workflow_dispatch
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bare export (must be red)
+        run: |
+          RUNS_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/team.yml/runs?status=in_progress&per_page=20")
+          export RUNS_JSON
+          echo "${#RUNS_JSON}"

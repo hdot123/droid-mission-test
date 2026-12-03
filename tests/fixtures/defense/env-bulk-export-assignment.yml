@@ -1,0 +1,15 @@
+name: defense-lines negative control (E2BIG / inline export assignment)
+
+# M2 VAL-DEF-002 negative control only — never wired into a live workflow.
+# Deliberately violates the single-line export-assignment arm of the
+# env-volume gate (whole runs JSON written into env in one statement).
+on: workflow_dispatch
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inline export assignment (must be red)
+        run: |
+          export RUNS_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/team.yml/runs?status=in_progress&per_page=20")
+          echo "${#RUNS_JSON}"
